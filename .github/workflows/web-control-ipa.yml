@@ -1,0 +1,59 @@
+# Builds this fork's unsigned iPhone app (Poki with Web Control) on GitHub's Xcode 27 Mac.
+# The IPA and its signing file are encrypted with the IPA_KEY repository secret before upload, so the
+# artifact is useless to anyone else who can see this repository. Install it with Poki Setup:
+#   poki-setup install --ipa Poki-external-unsigned.ipa   (Poki-signing.zip next to it)
+name: Web Control IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the encryption key is set
+        env:
+          IPA_KEY: ${{ secrets.IPA_KEY }}
+        run: |
+          if [ "${#IPA_KEY}" -lt 20 ]; then
+            echo "::error::Add a repository secret IPA_KEY (20+ characters) first."
+            exit 1
+          fi
+      - id: build
+        uses: ./.github/actions/build-ipa
+        with:
+          editions: external
+      - name: Encrypt
+        env:
+          IPA_KEY: ${{ secrets.IPA_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p sealed
+          tar -C out -czf bundle.tgz Poki-external-unsigned.ipa Poki-signing.zip SHA256SUMS
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:IPA_KEY -in bundle.tgz -out sealed/web-control-ipa.tgz.enc
+          rm -rf bundle.tgz out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-control-ipa-sealed
+          path: sealed/
+          retention-days: 5
+          if-no-files-found: error
+      - if: steps.build.outputs.rust-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/launcher/target
+          key: ${{ steps.build.outputs.rust-key }}
+      - if: steps.build.outputs.codex-voice-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/codex-voice/aarch64-apple-ios/target/aarch64-apple-ios/release/libpoki_codex_voice.a
+            build/codex-voice/aarch64-apple-ios/target/aarch64-apple-ios/release/libpoki_codex_voice.a.sha256
+          key: ${{ steps.build.outputs.codex-voice-key }}

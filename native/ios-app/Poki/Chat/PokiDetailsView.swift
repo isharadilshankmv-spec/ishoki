@@ -90,6 +90,11 @@ struct PokiDetailsView: View {
                                     warns: macRowState.warns, dot: macRowState.dot)
                     }
                     .accessibilityIdentifier("details.mac")
+                    // Tasks from the owner's Agent Controller relay (WebControl).
+                    NavigationLink(value: SettingsRoute.webControl) {
+                        SettingsRow(title: "Web Control", symbol: "globe", value: WebControl.shared.saved?.account ?? AppLocalization.text(LocalizedStringResource("Off")))
+                    }
+                    .accessibilityIdentifier("details.webControl")
                     // Named for what is on it: the dictation button and Poki's voice. Live voice starts in the chat.
                     NavigationLink(value: DetailsRoute.voice) {
                         SettingsRow(title: "Voice Interaction", symbol: "mic")

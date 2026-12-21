@@ -28,7 +28,7 @@ struct SettingsView: View {
 }
 
 enum SettingsRoute: Hashable {
-    case connector(ConnectorSecret), relay, diagnostics, testing, log, activityPreview, memory
+    case connector(ConnectorSecret), relay, webControl, diagnostics, testing, log, activityPreview, memory
     /// A page under Memory: About You, an app, Recent Updates.
     case memoryPage(MemoryPage)
 }
@@ -42,6 +42,7 @@ struct SettingsDestination: View {
         switch route {
         case .connector(let secret): ConnectorDetail(secret: secret, back: pop)
         case .relay: RelayView(back: pop)
+        case .webControl: WebControlView()
         case .testing: TestingOptionsView()
         // Diagnostics pushes its own pages (Log, Live Activity Preview) and pops itself.
         case .diagnostics: DiagnosticsView(path: Binding(get: { [.diagnostics] }, set: { new in
@@ -147,6 +148,11 @@ struct SettingsHome: View {
                     LabeledContent("Relay") {
                         Text(model.relayAddress.map { $0.origin.host() ?? $0.origin.absoluteString } ?? AppLocalization.text(LocalizedStringResource("Not Set")))
                             .foregroundStyle(model.relayAddress == nil ? Color.red : Color.secondary)
+                    }
+                }
+                NavigationLink(value: SettingsRoute.webControl) {
+                    LabeledContent("Web Control") {
+                        Text(WebControl.shared.saved?.account ?? AppLocalization.text(LocalizedStringResource("Off"))).foregroundStyle(Color.secondary)
                     }
                 }
                 Button(action: openSetup) {

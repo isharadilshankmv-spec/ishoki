@@ -75,6 +75,7 @@ struct PokiApp: App {
         let chat = ChatModel(app: model)
         _chat = State(initialValue: chat)
         AskPoki.install(app: model, chat: chat)
+        WebControl.shared.install(app: model)
     }
 
     var body: some Scene {
