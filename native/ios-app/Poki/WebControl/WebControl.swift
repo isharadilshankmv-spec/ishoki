@@ -1,5 +1,7 @@
+import CryptoKit
 import Foundation
 import Observation
+import Security
 
 /// Web Control: this iPhone signs in to the owner's Agent Controller relay (the same account their Macs
 /// use) and takes tasks sent from its web page. Each task runs as a hand-off, like `ask_poki`, with the
@@ -15,6 +17,15 @@ final class WebControl {
         var token: String
         var account: String
         var deviceName: String
+        /// SHA-256 of the relay's own certificate (its home-network listener), pinned at sign-in after the
+        /// owner compared its code with the web page. nil for a relay with a publicly trusted certificate.
+        var pin: String?
+    }
+
+    /// The relay's certificate was not publicly trusted: the owner checks `code` against the web page.
+    struct NeedsTrust: Error {
+        let fingerprint: String
+        var code: String { PinCheck.code(fingerprint) }
     }
 
     enum State: Equatable {
@@ -31,19 +42,25 @@ final class WebControl {
 
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var loop: Task<Void, Never>?
-    @ObservationIgnored private let session: URLSession = {
+    @ObservationIgnored private let pinCheck: PinCheck
+    @ObservationIgnored private let session: URLSession
+
+    private static let keychainAccount = "web-control"
+
+    private init() {
+        let check = PinCheck()
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 45
         c.waitsForConnectivity = false
-        return URLSession(configuration: c)
-    }()
-
-    private static let keychainAccount = "web-control"
+        pinCheck = check
+        session = URLSession(configuration: c, delegate: check, delegateQueue: nil)
+    }
 
     func install(app: AppModel) {
         self.app = app
         if let data = try? Keychain.read(Self.keychainAccount), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             self.saved = saved
+            pinCheck.pin = saved.pin
             start()
         }
     }
@@ -62,16 +79,32 @@ final class WebControl {
         return url
     }
 
-    func signIn(url text: String, username: String, password: String, deviceName: String) async throws {
+    /// Signs in. When the relay's certificate is its own (not publicly trusted), the first try throws
+    /// `NeedsTrust`; after the owner confirms the code, call again with `trusting` set to its fingerprint.
+    func signIn(url text: String, username: String, password: String, deviceName: String, trusting pin: String? = nil) async throws {
         guard let url = Self.normalized(text) else { throw Problem("Enter the relay's https:// address.") }
         let name = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw Problem("Give this iPhone a name.") }
         let body: [String: Any] = ["username": username, "password": password, "kind": "device", "device_name": name]
-        let (status, json) = try await call("POST", url.absoluteString + "/api/login", token: nil, body: body)
+        pinCheck.pin = pin
+        pinCheck.clearSeen()
+        let reply: (Int, [String: Any]?)
+        do {
+            reply = try await call("POST", url.absoluteString + "/api/login", token: nil, body: body)
+        } catch {
+            pinCheck.pin = nil
+            if pin == nil, let seen = pinCheck.lastUntrusted { throw NeedsTrust(fingerprint: seen) }
+            if pin != nil, (error as? URLError)?.code == .cancelled {
+                throw Problem("The relay’s certificate changed since you checked its code. Start again.")
+            }
+            throw error
+        }
+        let (status, json) = reply
         guard status == 200, let token = json?["token"] as? String else {
+            pinCheck.pin = nil
             throw Problem(json?["error"] as? String ?? "The relay answered HTTP \(status).")
         }
-        let saved = Saved(url: url.absoluteString, token: token, account: json?["account"] as? String ?? username, deviceName: name)
+        let saved = Saved(url: url.absoluteString, token: token, account: json?["account"] as? String ?? username, deviceName: name, pin: pin)
         try Keychain.write(JSONEncoder().encode(saved), account: Self.keychainAccount)
         self.saved = saved
         AppLog.shared.add("web", "signed in to Web Control as \(name)")
@@ -82,11 +115,15 @@ final class WebControl {
         let old = saved
         forget()
         if let old {
+            // The pin is kept for this one call so the relay can drop this iPhone's token too.
+            pinCheck.pin = old.pin
             _ = try? await call("POST", old.url + "/api/logout", token: old.token, body: nil)
+            if saved == nil { pinCheck.pin = nil }
         }
     }
 
     private func forget() {
+        pinCheck.pin = nil
         loop?.cancel()
         loop = nil
         saved = nil
@@ -132,7 +169,11 @@ final class WebControl {
                 return
             } catch {
                 if Task.isCancelled { return }
-                state = .problem("Can’t reach the relay: \(error.localizedDescription)")
+                if saved.pin != nil, (error as? URLError)?.code == .cancelled {
+                    state = .problem("The relay’s certificate is not the one you checked. Sign out, then sign in again and compare the code.")
+                } else {
+                    state = .problem("Can’t reach the relay. At home, check that Tailscale is off and this iPhone is on the same Wi-Fi as the Mac.")
+                }
                 try? await Task.sleep(for: .seconds(10))
             }
         }
@@ -210,5 +251,52 @@ final class WebControl {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = data.isEmpty ? nil : (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         return (status, json)
+    }
+}
+
+/// Checks the relay's certificate. A publicly trusted certificate (a Tailscale or Cloudflare address)
+/// passes as usual. The relay's own home-network certificate passes only when it matches the fingerprint
+/// pinned at sign-in, after the owner compared its code with the one on the relay's web page.
+final class PinCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var pinned: String?
+    private var seen: String?
+
+    var pin: String? {
+        get { lock.withLock { pinned } }
+        set { lock.withLock { pinned = newValue } }
+    }
+
+    /// The fingerprint of the last certificate refused for not being publicly trusted.
+    var lastUntrusted: String? { lock.withLock { seen } }
+
+    func clearSeen() { lock.withLock { seen = nil } }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge) async
+        -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            return (.performDefaultHandling, nil)
+        }
+        let fingerprint = Self.fingerprint(trust)
+        if let pin {
+            guard let fingerprint, fingerprint == pin else { return (.cancelAuthenticationChallenge, nil) }
+            return (.useCredential, URLCredential(trust: trust))
+        }
+        if SecTrustEvaluateWithError(trust, nil) { return (.performDefaultHandling, nil) }
+        lock.withLock { seen = fingerprint }
+        return (.cancelAuthenticationChallenge, nil)
+    }
+
+    static func fingerprint(_ trust: SecTrust) -> String? {
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first else { return nil }
+        let der = SecCertificateCopyData(leaf) as Data
+        return SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The first 16 hex digits in four groups, as the relay's web page shows them.
+    static func code(_ fingerprint: String) -> String {
+        let top = Array(fingerprint.prefix(16).uppercased())
+        return stride(from: 0, to: top.count, by: 4).map { String(top[$0..<min($0 + 4, top.count)]) }.joined(separator: " ")
     }
 }
