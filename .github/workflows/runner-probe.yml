@@ -1,0 +1,15 @@
+# Checks which macOS runners this account can get. Prints the Xcode versions only.
+name: Runner probe
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers; ls -d /Applications/Xcode*.app; xcodebuild -version
