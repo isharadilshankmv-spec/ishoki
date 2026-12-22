@@ -1,15 +1,46 @@
-# Checks which macOS runners this account can get. Prints the Xcode versions only.
+# Checks the Xcode 26 compiler on the Intel runner: its version, its solver options, and that the
+# stand-in for a newer standard-library call compiles and behaves.
 name: Runner probe
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [xcode-27, macos-26, macos-15]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
-      - run: sw_vers; ls -d /Applications/Xcode*.app; xcodebuild -version
+      - run: |
+          set -uo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version; xcrun swiftc --version; sysctl -n hw.ncpu hw.memsize
+          echo "---- solver options"
+          xcrun swiftc -frontend -help-hidden | grep -A1 -i "solver-\|expression-time\|long-expression" || true
+          mkdir t && cd t
+          cat > shim.swift <<'SWIFT'
+          #if !compiler(>=6.4)
+          extension Array {
+              func isTriviallyIdentical(to other: [Element]) -> Bool {
+                  withUnsafeBufferPointer { a in
+                      other.withUnsafeBufferPointer { b in a.baseAddress == b.baseAddress && a.count == b.count }
+                  }
+              }
+          }
+          #endif
+          struct Entry { var id: Int; var text: String }
+          let first = (0..<100).map { Entry(id: $0, text: "t\($0)") }
+          let same = first
+          var changed = first
+          changed[3].text = "x"
+          let empty: [Entry] = []
+          print("same:", first.isTriviallyIdentical(to: same), "changed:", first.isTriviallyIdentical(to: changed),
+                "empty:", empty.isTriviallyIdentical(to: []), "prefix:", first.isTriviallyIdentical(to: Array(first.prefix(100))))
+          SWIFT
+          echo "---- shim"
+          xcrun swiftc -O shim.swift -o shim && ./shim
+          echo "---- each option on its own"
+          echo 'let x = [1, 2, 3].map { $0 * 2 }.reduce(0, +); print(x)' > one.swift
+          for flags in "-solver-memory-threshold 4294967295" "-solver-expression-time-threshold=3600" \
+                       "-solver-scope-threshold=16000000" "-solver-trail-threshold=1000000000"; do
+            args=(); for f in $flags; do args+=(-Xfrontend "$f"); done
+            if xcrun swiftc "${args[@]}" one.swift -o one 2>err.txt && ./one >/dev/null; then echo "ok:      $flags"; else echo "REFUSED: $flags"; head -3 err.txt; fi
+          done
