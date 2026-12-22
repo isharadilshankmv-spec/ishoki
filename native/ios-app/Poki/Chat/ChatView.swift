@@ -753,6 +753,19 @@ struct TranscriptLayout {
     }
 }
 
+private extension Array {
+    /// The same storage as `other`: `isTriviallyIdentical(to:)` in Swift 6.4 (Xcode 27); with an older
+    /// compiler (Xcode 26) the same count and buffer address, which gives the same cache hits.
+    func sharesStorage(with other: [Element]) -> Bool {
+        #if compiler(>=6.4)
+        return isTriviallyIdentical(to: other)
+        #else
+        guard count == other.count else { return false }
+        return withUnsafeBufferPointer { mine in other.withUnsafeBufferPointer { $0.baseAddress == mine.baseAddress } }
+        #endif
+    }
+}
+
 /// Caches the filtered transcript array so identical `chat.entries` buffers preserve array identity
 /// and keep `TranscriptLayoutCache.isTriviallyIdentical` hitting across unrelated view updates.
 final class ShownEntriesCache {
@@ -762,7 +775,7 @@ final class ShownEntriesCache {
     private var cached: [ChatEntry] = []
 
     func entries(from entries: [ChatEntry], revealed: UUID?) -> [ChatEntry] {
-        if hasCached, self.revealed == revealed, source.isTriviallyIdentical(to: entries) {
+        if hasCached, self.revealed == revealed, source.sharesStorage(with: entries) {
             return cached
         }
         source = entries
@@ -778,7 +791,7 @@ private final class TranscriptLayoutCache {
     private var cached = TranscriptLayout([])
 
     func layout(for entries: [ChatEntry]) -> TranscriptLayout {
-        if !self.entries.isTriviallyIdentical(to: entries) {
+        if !self.entries.sharesStorage(with: entries) {
             self.entries = entries
             cached = TranscriptLayout(entries)
         }
@@ -1681,7 +1694,8 @@ struct ComposerInputView: View {
     /// Something to send: words, or pictures on their own.
     private var canSend: Bool { hasText || !attachments.isEmpty }
 
-    var body: some View {
+    // `body` is in two parts: Swift 6.3 (Xcode 26) could not type-check it as one expression.
+    private var bodyFirstPart: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !attachments.isEmpty {
                 AttachmentStrip(attachments: attachments) { item in
@@ -1836,6 +1850,10 @@ struct ComposerInputView: View {
             if let sent, text == sent.text, Date().timeIntervalSince(sent.at) < 1 { input = "" }
         }
         .onDisappear { if !isSettingsPreview { dictation.stop(model) } }
+    }
+
+    var body: some View {
+        bodyFirstPart
         .sensoryFeedback(.selection, trigger: previewTaps)
         .sensoryFeedback(.impact(weight: .light), trigger: sends)
         .task(id: problem) {
@@ -1878,29 +1896,8 @@ struct ComposerInputView: View {
                 onClose: { showingAllApps = false }
             )
         }
-        .onChange(of: conversationID) {
-            sent = nil
-            resumeEditing = false
-            taskSettings = nil
-            withAnimation(.snappy) { attachmentDraft.reset() }
-            problem = nil
-        }
-        .onChange(of: restarts) {
-            sent = nil
-            resumeEditing = false
-            taskSettings = nil
-            let hadDraft = !input.isEmpty || !attachments.isEmpty
-            withAnimation(.snappy) { attachmentDraft.reset() }
-            adding = false
-            if hadDraft {
-                input = ""
-                withAnimation(.snappy) { attachmentDraft.reset() }
-                photoAssets = [:]
-                focused = false
-            } else {
-                focused = true
-            }
-        }
+        .onChange(of: conversationID) { conversationChanged() }
+        .onChange(of: restarts) { composerRestarted() }
         #if DEBUG && targetEnvironment(simulator)
         .onAppear { if !isSettingsPreview, let item = TestAttachment.take() { attachments.append(item) } }
         // Screenshots of talking, from a simulator's development build: `-pokiTalk needs-key` (Talk with
@@ -2067,6 +2064,32 @@ struct ComposerInputView: View {
         .modifier(ComposerShortcutReveal(progress: visible ? 1 : 0))
         .animation(expansionAnimation, value: visible)
         .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in modelVersion += 1 }
+    }
+
+    // Out of `body`: Xcode 26 could not type-check `body` in reasonable time with these inline.
+    private func conversationChanged() {
+        sent = nil
+        resumeEditing = false
+        taskSettings = nil
+        withAnimation(.snappy) { attachmentDraft.reset() }
+        problem = nil
+    }
+
+    private func composerRestarted() {
+        sent = nil
+        resumeEditing = false
+        taskSettings = nil
+        let hadDraft = !input.isEmpty || !attachments.isEmpty
+        withAnimation(.snappy) { attachmentDraft.reset() }
+        adding = false
+        if hadDraft {
+            input = ""
+            withAnimation(.snappy) { attachmentDraft.reset() }
+            photoAssets = [:]
+            focused = false
+        } else {
+            focused = true
+        }
     }
 
     private func finishTaskSettings() {

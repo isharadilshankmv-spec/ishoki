@@ -166,6 +166,10 @@ targets:
         # the iOS 27.3 SDK knows. The IPA build (.github/actions/build-ipa) turns it on; any other
         # build leaves it off and still builds.
         POKI_SIRI_TOOLS_FLAG: ""
+        # POKI_SOLVER_FLAGS: extra Swift flags for a build with an older Xcode, whose type checker needs
+        # higher limits for the largest view bodies. Empty by default.
+        POKI_SOLVER_FLAGS: ""
+        OTHER_SWIFT_FLAGS: $(inherited) $(POKI_SOLVER_FLAGS)
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) POKI_APP $(POKI_SIRI_TOOLS_FLAG)
         # PokiLauncher: the Rust static library from native/launcher, built for aarch64-apple-ios
         # before this project (see .github/workflows/ios-app.yml).

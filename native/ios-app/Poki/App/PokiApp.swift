@@ -361,7 +361,8 @@ struct RootView: View {
         .modifier(AutomationNotices())
     }
 
-    var body: some View {
+    // `body` is in two parts: Swift 6.3 (Xcode 26) could not type-check it as one expression.
+    private var bodyFirstPart: some View {
         Group {
             if let message = model.signer.installMessage {
                 UpdateFinishView(message: message, needsReopen: model.signer.needsReopen)
@@ -420,6 +421,10 @@ struct RootView: View {
         // The welcome is an overlay in this window, so one alert serves it and the app.
         .modifier(LinkAskAlert())
         .modifier(MacPairingStatusBanner())
+    }
+
+    var body: some View {
+        bodyFirstPart
         .onGeometryChange(for: CGFloat?.self) { geometry in
             let width = geometry.size.width
             guard width >= Self.regularSidebarWidth + 1 + Self.minimumChatWidth else { return nil }
@@ -470,30 +475,9 @@ struct RootView: View {
         // step, or the Activity Log for a problem, and `poki://voice` brings the chat to the front.
         .onOpenURL { url in open(link: url) }
         // On the window, not the view: sheets and full-screen covers take it too, and Automatic hands back to iOS.
-        .onChange(of: appearance, initial: true) { _, value in
-            let style = (Appearance(rawValue: value) ?? .automatic).style
-            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-                for window in scene.windows where window.overrideUserInterfaceStyle != style {
-                    window.overrideUserInterfaceStyle = style
-                }
-            }
-        }
-        .task(id: interfaceSize) {
-            // Apply outside the current layout pass. Coalesce events within roughly one frame,
-            // while the preview and the rest of the window inherit the same native category.
-            try? await Task.sleep(for: .milliseconds(16))
-            guard !Task.isCancelled else { return }
-            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-                for window in scene.windows { AppInterfaceSize.apply(interfaceSize, to: window) }
-            }
-        }
-        .task(id: typeSize) {
-            await Task.yield()
-            guard !Task.isCancelled else { return }
-            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-                for window in scene.windows { AppInterfaceSize.updateNavigationFonts(in: window) }
-            }
-        }
+        .onChange(of: appearance, initial: true) { _, value in applyAppearance(value) }
+        .task(id: interfaceSize) { await applyInterfaceSize() }
+        .task(id: typeSize) { await updateNavigationFonts() }
         .onAppear {
             openLaunchScreen()
             #if DEBUG
@@ -513,6 +497,34 @@ struct RootView: View {
                 model.voice.openAtLaunch(url)
             }
             #endif
+        }
+    }
+
+    // Out of `body`: Xcode 26 could not type-check `body` in reasonable time with these inline.
+    private func applyAppearance(_ value: Appearance.RawValue) {
+        let style = (Appearance(rawValue: value) ?? .automatic).style
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows where window.overrideUserInterfaceStyle != style {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+
+    private func applyInterfaceSize() async {
+        // Apply outside the current layout pass. Coalesce events within roughly one frame,
+        // while the preview and the rest of the window inherit the same native category.
+        try? await Task.sleep(for: .milliseconds(16))
+        guard !Task.isCancelled else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { AppInterfaceSize.apply(interfaceSize, to: window) }
+        }
+    }
+
+    private func updateNavigationFonts() async {
+        await Task.yield()
+        guard !Task.isCancelled else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { AppInterfaceSize.updateNavigationFonts(in: window) }
         }
     }
 

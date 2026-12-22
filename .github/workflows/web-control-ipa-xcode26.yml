@@ -113,7 +113,9 @@ jobs:
             -destination generic/platform=iOS -derivedDataPath build/app-external \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-            POKI_SIRI_TOOLS_FLAG="" -IDEBuildingContinueBuildingAfterErrors=YES > build/app-external.log 2>&1
+            POKI_SIRI_TOOLS_FLAG="" \
+            POKI_SOLVER_FLAGS="-Xfrontend -solver-expression-time-threshold=1800 -Xfrontend -solver-scope-threshold=16000000 -Xfrontend -solver-trail-threshold=1000000000 -Xfrontend -solver-memory-threshold=3221225472" \
+            -IDEBuildingContinueBuildingAfterErrors=YES > build/app-external.log 2>&1
           status=$?
           grep -E "error:|BUILD (SUCCEEDED|FAILED)|\*\* " build/app-external.log | sort -u | head -120
           if [ "$status" != 0 ]; then
