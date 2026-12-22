@@ -41,14 +41,22 @@ jobs:
           case "$said" in
             *"missing Metal Toolchain"*|*"unable to find utility"*) xcodebuild -downloadComponent MetalToolchain ;;
           esac
-      - uses: actions/cache@v4
+      - id: rust
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
             native/launcher/target
           key: launcher-x26-${{ runner.arch }}-${{ hashFiles('native/launcher/src/**', 'native/launcher/Cargo.*', 'native/launcher/fetch-idevice.sh', 'native/patches/**') }}
-          restore-keys: launcher-x26-${{ runner.arch }}-
+      - id: voice
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/codex-voice/aarch64-apple-ios/target/aarch64-apple-ios/release/libpoki_codex_voice.a
+            build/codex-voice/aarch64-apple-ios/target/aarch64-apple-ios/release/libpoki_codex_voice.a.sha256
+          key: codex-voice-x26-${{ runner.arch }}-${{ hashFiles('native/codex-voice/build.sh', 'native/codex-voice/Cargo.toml', 'native/codex-voice/src/**', 'native/codex-voice/poki_codex_voice.h') }}
       - name: PokiLauncher (Rust static library for the phone)
+        if: steps.rust.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           native/launcher/fetch-idevice.sh
@@ -56,10 +64,24 @@ jobs:
           rustup target add aarch64-apple-ios
           cargo build --release --locked --target aarch64-apple-ios --manifest-path native/launcher/Cargo.toml
           ls -la native/launcher/target/aarch64-apple-ios/release/libpoki_launcher.a
+      - if: steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/launcher/target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
       - name: Codex Voice (Rust static library for the phone)
         run: |
           set -euo pipefail
           if [ -f native/codex-voice/build.sh ]; then native/codex-voice/build.sh build aarch64-apple-ios; fi
+      - if: steps.voice.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/codex-voice/aarch64-apple-ios/target/aarch64-apple-ios/release/libpoki_codex_voice.a
+            build/codex-voice/aarch64-apple-ios/target/aarch64-apple-ios/release/libpoki_codex_voice.a.sha256
+          key: ${{ steps.voice.outputs.cache-primary-key }}
       - name: Assets and project
         run: |
           set -euo pipefail
@@ -69,6 +91,7 @@ jobs:
           xcodegen generate --spec native/ios-app/project-external.yml
       - name: Build and package (unsigned)
         run: |
+          set +e
           set -uo pipefail
           mkdir -p build out
           VERSION="$(tr -d ' \n' < native/ios-app/VERSION)"
@@ -80,8 +103,12 @@ jobs:
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             POKI_SIRI_TOOLS_FLAG="" > build/app-external.log 2>&1
           status=$?
-          grep -E "error:|BUILD (SUCCEEDED|FAILED)|\*\* " build/app-external.log | sort -u | head -80
-          [ "$status" = 0 ] || exit "$status"
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)|\*\* " build/app-external.log | sort -u | head -120
+          if [ "$status" != 0 ]; then
+            echo "---- last lines of the build log ----"
+            tail -60 build/app-external.log
+            exit "$status"
+          fi
           set -e
           APP=build/app-external/Build/Products/Release-iphoneos/Poki.app
           native/ios-app/scripts/package-app.sh "$APP" external out/Poki-external-unsigned.ipa "$VERSION" "$BUILD"
