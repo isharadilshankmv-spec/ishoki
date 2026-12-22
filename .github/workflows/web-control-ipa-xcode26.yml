@@ -72,9 +72,21 @@ jobs:
             native/launcher/target
           key: ${{ steps.rust.outputs.cache-primary-key }}
       - name: Codex Voice (Rust static library for the phone)
+        if: steps.voice.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          if [ -f native/codex-voice/build.sh ]; then native/codex-voice/build.sh build aarch64-apple-ios; fi
+          [ -f native/codex-voice/build.sh ] || exit 0
+          # The source download sometimes times out on the runner: clear a half-unpacked copy and try again.
+          for attempt in 1 2 3 4; do
+            if native/codex-voice/build.sh build aarch64-apple-ios; then exit 0; fi
+            for dir in build/codex-voice/aarch64-apple-ios/*/; do
+              case "$dir" in */target/) continue ;; esac
+              [ -f "$dir.poki-prepared" ] || rm -rf "$dir"
+            done
+            echo "Attempt $attempt failed; trying again in 30 seconds"
+            sleep 30
+          done
+          exit 1
       - if: steps.voice.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
