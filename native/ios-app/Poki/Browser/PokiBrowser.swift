@@ -112,8 +112,17 @@ final class PokiBrowser: NSObject {
 
     /// Until the page under way has loaded, at most `seconds`; at once when nothing is loading. A page
     /// whose document is parsed is readable before its last image or ad arrives, so that ends it too.
+    /// Whether WebKit ties a policy approval to its navigation object: iOS 27, in an app built with the
+    /// iOS 27 SDK (Xcode 27, Swift 6.4). An older Xcode builds without it and follows the older path.
+    private static let approvesNavigations: Bool = {
+        #if compiler(>=6.4)
+        if #available(iOS 27.0, *) { return true }
+        #endif
+        return false
+    }()
+
     private var waitingForLegacyDocument: Bool {
-        if #available(iOS 27.0, *) { return false }
+        if Self.approvesNavigations { return false }
         return hasStopped && !isLoading && webView.isLoading
     }
 
@@ -260,7 +269,7 @@ final class PokiBrowser: NSObject {
 extension PokiBrowser: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard let navigation, !supersededNavigations.contains(navigation) else { return }
-        if #available(iOS 27.0, *) {
+        if Self.approvesNavigations {
             guard navigation === activeNavigation || navigation === approvedNavigation else { return }
         } else if hasStopped {
             // Older WebKit cannot associate policy approval with a navigation object.
@@ -272,7 +281,7 @@ extension PokiBrowser: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard let navigation, !supersededNavigations.contains(navigation) else { return }
-        if #unavailable(iOS 27.0), hasStopped, navigation !== activeNavigation {
+        if !Self.approvesNavigations, hasStopped, navigation !== activeNavigation {
             trackNavigation(navigation)
         }
         guard navigation === activeNavigation else { return }
@@ -314,10 +323,12 @@ extension PokiBrowser: WKNavigationDelegate, WKUIDelegate {
             AppLog.shared.add("browser", "refused a navigation to a local address")
             return .cancel
         }
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *), navigationAction.targetFrame?.isMainFrame == true,
            let navigation = navigationAction.mainFrameNavigation {
             approveMainFrameNavigation(navigation)
         }
+        #endif
         #if DEBUG
         if navigationAction.targetFrame?.isMainFrame == true { didAllowMainFrameForTesting?() }
         #endif

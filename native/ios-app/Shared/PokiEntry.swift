@@ -80,8 +80,11 @@ struct TalkHereIntent: AudioRecordingIntent, LiveActivityIntent {
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    // In the iOS 27 SDK (Xcode 27, Swift 6.4); an older Xcode builds without it.
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
 
     init() {}
 
