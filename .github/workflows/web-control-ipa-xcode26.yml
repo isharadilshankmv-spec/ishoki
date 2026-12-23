@@ -2,6 +2,7 @@
 # Xcode 26 for accounts that cannot get the xcode-27 runner. Source builds support Xcode 26 and the
 # iOS 26 SDK (docs/install-from-source-agent-prompt.md); this is not a release build, so the pinned
 # release toolchain check is not applied, and Siri AI tools (iOS 27.3 SDK) are left out.
+# Started by hand only (workflow_dispatch); nothing here runs on a push.
 name: Web Control IPA (Xcode 26)
 
 on:
