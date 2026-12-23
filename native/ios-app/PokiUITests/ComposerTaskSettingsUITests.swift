@@ -6,7 +6,7 @@ final class ComposerTaskSettingsUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
-            "-pokiChat", "empty", "-pokiDraft", "Draft for Poki", "-pokiComposerModelPreview",
+            "-pokiChat", "empty", "-pokiDraft", "Draft for Ishoki", "-pokiComposerModelPreview",
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US"
         ]
         app.launch()
@@ -28,7 +28,7 @@ final class ComposerTaskSettingsUITests: XCTestCase {
         XCTAssertGreaterThan(plus.frame.midY - editor.frame.midY, compactOffset + 20)
         XCTAssertEqual(plus.frame.midY, model.frame.midY, accuracy: 2)
         XCTAssertLessThan(plus.frame.midX, model.frame.midX)
-        XCTAssertEqual(editor.value as? String, "Draft for Poki")
+        XCTAssertEqual(editor.value as? String, "Draft for Ishoki")
 
         // Picking a model closes the sheet and gives the draft its keyboard back.
         model.tap()
@@ -41,8 +41,8 @@ final class ComposerTaskSettingsUITests: XCTestCase {
         // The keyboard comes back on the draft; where the caret lands is up to UIKit.
         editor.typeText(".")
         let edited = editor.value as? String
-        XCTAssertEqual(edited?.count, "Draft for Poki.".count)
-        XCTAssertEqual(edited?.replacingOccurrences(of: ".", with: ""), "Draft for Poki")
+        XCTAssertEqual(edited?.count, "Draft for Ishoki.".count)
+        XCTAssertEqual(edited?.replacingOccurrences(of: ".", with: ""), "Draft for Ishoki")
 
         model.tap()
         XCTAssertTrue(deepSeek.waitForExistence(timeout: 5))
@@ -79,7 +79,7 @@ final class ComposerTaskSettingsUITests: XCTestCase {
     func testModelButtonReadsAddModelWithoutAnAccount() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-pokiChat", "empty", "-pokiDraft", "Draft for Poki", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-pokiChat", "empty", "-pokiDraft", "Draft for Ishoki", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
 
         let editor = app.textViews["capsule.field"]
@@ -109,7 +109,7 @@ final class ComposerTaskSettingsUITests: XCTestCase {
 
             XCTAssertTrue(app.buttons["composer.settings.close"].waitForExistence(timeout: 15))
             let help = app.staticTexts.matching(NSPredicate(
-                format: "label == %@", "Add a model account so Poki can reply."
+                format: "label == %@", "Add a model account so Ishoki can reply."
             )).firstMatch
             XCTAssertTrue(help.waitForExistence(timeout: 5))
             let screenshot = XCTAttachment(screenshot: app.screenshot())

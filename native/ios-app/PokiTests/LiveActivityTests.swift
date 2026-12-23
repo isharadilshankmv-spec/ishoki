@@ -104,7 +104,7 @@ final class LiveActivityTests: XCTestCase {
     func testReadyOffStartsNoIdleActivityAndKeepsItWanted() {
         let activity = ActivityController()
         activity.start(deviceName: "iPhone")
-        XCTAssertFalse(activity.isRunning, "With Ready off nothing shows while Poki waits")
+        XCTAssertFalse(activity.isRunning, "With Ready off nothing shows while Ishoki waits")
         XCTAssertTrue(activity.waitsForWork)
         XCTAssertNil(activity.lastError, "Waiting for work is not a fault")
     }
@@ -215,7 +215,7 @@ final class LiveActivityTests: XCTestCase {
 
             app.becameActive()
             XCTAssertEqual(UIApplication.shared.applicationState, .active)
-            let activity = try XCTUnwrap(activities().first, "Returning to Poki must start the deferred activity")
+            let activity = try XCTUnwrap(activities().first, "Returning to Ishoki must start the deferred activity")
             XCTAssertEqual(activity.activityState, .active)
             XCTAssertEqual(activity.content.state.phase, .working)
             XCTAssertEqual(activity.content.state.headline, "Thinking")
@@ -243,7 +243,7 @@ final class LiveActivityTests: XCTestCase {
             app.stopSession()
             XCTAssertFalse(app.sessionOn)
             app.becameActive()
-            XCTAssertTrue(activities().isEmpty, "Returning to Poki after stopping must not create an activity")
+            XCTAssertTrue(activities().isEmpty, "Returning to Ishoki after stopping must not create an activity")
         }
     }
 
@@ -287,7 +287,7 @@ final class LiveActivityTests: XCTestCase {
             app.chatCaptureTaskEnded(UUID())
             app.wentToBackground()
             app.becameActive()
-            XCTAssertTrue(activities().isEmpty, "Opening Poki while the task is running must not restore the activity")
+            XCTAssertTrue(activities().isEmpty, "Opening Ishoki while the task is running must not restore the activity")
 
             app.chatCaptureTaskEnded(taskID)
             app.becameActive()
@@ -1028,7 +1028,7 @@ final class LiveActivityTests: XCTestCase {
                 let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
                 let reopen = try XCTUnwrap(pending.first { $0.identifier == updateID },
                                            "Update reopen notification must remain scheduled while a Dynamic Island activity runs")
-                XCTAssertEqual(reopen.content.title, "Poki Was Updated")
+                XCTAssertEqual(reopen.content.title, "Ishoki Was Updated")
                 hold.closeAll()
                 await installing.value
             }
@@ -1058,7 +1058,7 @@ final class LiveActivityTests: XCTestCase {
             app.chatTaskEnded(reply: "Sent the note.", session: "finish-notch", acted: true)
 
             let banner = try await waitForDeliveredNotice("poki-reply")
-            XCTAssertEqual(banner.request.content.body, "The task has ended. Open Poki to see the result.")
+            XCTAssertEqual(banner.request.content.body, "The task has ended. Open Ishoki to see the result.")
         }
     }
 
@@ -1082,7 +1082,7 @@ final class LiveActivityTests: XCTestCase {
                 app.chatTaskEnded(reply: "Sent the note.", session: "finish-no-activity", acted: true)
 
                 let banner = try await waitForDeliveredNotice("poki-reply")
-                XCTAssertEqual(banner.request.content.body, "The task has ended. Open Poki to see the result.")
+                XCTAssertEqual(banner.request.content.body, "The task has ended. Open Ishoki to see the result.")
             }
         }
     }
@@ -1250,7 +1250,7 @@ final class LiveActivityTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(20))
             }
         }
-        XCTAssertNotEqual(UIApplication.shared.applicationState, .active, "Poki must leave the foreground to test finish notices")
+        XCTAssertNotEqual(UIApplication.shared.applicationState, .active, "Ishoki must leave the foreground to test finish notices")
     }
 
     private func waitForPhase(_ phase: PokiState.Phase, on activity: Activity<PokiActivityAttributes>) async throws {

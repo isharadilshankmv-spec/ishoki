@@ -36,7 +36,7 @@ final class SigningPageTests: XCTestCase {
             .appendingPathComponent("SigningPageEvidence")
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
-        let internalWords = ["Beta", "anisette", "GitHub", "R2", "https://", "headers", "Signing Options", "Set up Poki", "Renew in"]
+        let internalWords = ["Beta", "anisette", "GitHub", "R2", "https://", "headers", "Signing Options", "Set up Ishoki", "Renew in"]
         let titles = ["en": "Signing & Updates", "zh-Hans": "安装签名与更新", "zh-Hant": "安裝簽名與更新"]
         let choices = ["en": ["Release Channel", "Sign-In Server", "Default", "Custom"],
                        "zh-Hans": ["更新通道", "登录服务器", "默认", "自定义"],
@@ -84,7 +84,7 @@ final class SigningPageTests: XCTestCase {
                     XCTAssertEqual(found, [], "\(name): “\(word)” is not a word for the person")
                 }
                 if preference != "en" {
-                    XCTAssertEqual(words.leftInEnglish, [], "\(name): every word is in Poki's language")
+                    XCTAssertEqual(words.leftInEnglish, [], "\(name): every word is in Ishoki's language")
                 }
             }
         }
@@ -203,7 +203,7 @@ private final class PageWords: NSObject, XMLParserDelegate {
     }
 
     /// Names that stay as they are in every language, and the Apple ID as it was typed.
-    private static let names = ["Poki", "Apple", "ID", "iPhone", "Mac", "MB"]
+    private static let names = ["Ishoki", "Poki", "Apple", "ID", "iPhone", "Mac", "MB"]
 
     /// The core's own names (a release channel's title), which no language translates.
     func leaveOut(_ names: [String]) {

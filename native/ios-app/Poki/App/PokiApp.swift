@@ -755,6 +755,8 @@ struct RootView: View {
             openDetails([DetailsRoute.model])
         case "memory":
             openDetails([SettingsRoute.memory])
+        case "webControl":
+            openDetails([SettingsRoute.webControl])
         case "memoryRecent":
             openDetails([SettingsRoute.memory, SettingsRoute.memoryPage(.recent())])
         case "composer":

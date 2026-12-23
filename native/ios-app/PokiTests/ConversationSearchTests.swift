@@ -19,7 +19,7 @@ final class ConversationSearchTests: XCTestCase {
     }
 
     func testGreetingRemainsInTranscriptAfterScrollRequestIsConsumed() {
-        let greeting = ChatEntry(.poki("Welcome to Poki"))
+        let greeting = ChatEntry(.poki("Welcome to Ishoki"))
         let otherGreeting = ChatEntry(.poki("Previous approval setting"))
         let user = ChatEntry(.you("First request", delivered: true))
         let entries = [greeting, otherGreeting, user]

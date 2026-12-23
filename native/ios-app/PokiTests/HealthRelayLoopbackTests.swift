@@ -210,7 +210,7 @@ final class HealthRelayLoopbackTests: XCTestCase {
 
         // Another-VPN tunnelAttention set while loopback is down must clear once external loopback works.
         model.loopback.simulate(.off)
-        let vpnMessage = "Another VPN appears to be on, so Poki did not turn its local connection back on. Turn that VPN off and tap Enable Local Connection, or choose an external connection in Setup."
+        let vpnMessage = "Another VPN appears to be on, so Ishoki did not turn its local connection back on. Turn that VPN off and tap Enable Local Connection, or choose an external connection in Setup."
         model.tunnel.onAttention?(vpnMessage)
         XCTAssertEqual(model.problem, vpnMessage)
         XCTAssertTrue(Issue.current(model).contains { $0.id == "problem" })
@@ -362,7 +362,7 @@ final class HealthRelayLoopbackTests: XCTestCase {
     func testAllRelayOfflineAndPairingReasonsNeverLeakRawEnglishInChinese() async throws {
         let relaySamples: [(raw: String, expectedZhHans: String)] = [
             ("stopped", "已停止"),
-            ("Poki is shutting down", "Poki 正在关闭"),
+            ("Ishoki is shutting down", "Ishoki 正在关闭"),
             ("connecting to the relay did not finish within 15 s", "连接远程连接服务超时"),
             ("the relay's challenge did not finish within 15 s", "远程连接服务响应超时"),
             ("the relay's ready did not finish within 15 s", "远程连接服务响应超时"),

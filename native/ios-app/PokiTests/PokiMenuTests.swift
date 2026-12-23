@@ -196,7 +196,7 @@ final class PokiMenuTests: XCTestCase {
 
         XCTAssertTrue(app.supportsAutoUnlock, "Automatic Unlock should be available on iPhone without a testing switch")
         let hasAutoUnlock = elements.contains { $0.accessibilityIdentifier == "status.autoUnlock" }
-        XCTAssertFalse(hasAutoUnlock, "Automatic Unlock lives only in Settings › Safety and Access, not in Poki's status menu")
+        XCTAssertFalse(hasAutoUnlock, "Automatic Unlock lives only in Settings › Safety and Access, not in Ishoki's status menu")
     }
 
     func testHomeBearMenuWithConfiguredModelExposesStatusModelSubmenu() throws {

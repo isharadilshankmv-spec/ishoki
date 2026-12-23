@@ -348,7 +348,7 @@ final class ChatScrollTests: XCTestCase {
             completedPlan.app = "com.github.stormcrow"
             completedPlan.ended = Date()
             completedPlan.succeeded = true
-            let reply = ChatEntry(.poki("You already starred the repository, so Poki left it as is."))
+            let reply = ChatEntry(.poki("You already starred the repository, so Ishoki left it as is."))
             let shortFeed = Feed(entries: [time, firstSent, completedPlan, reply])
             self.feed = shortFeed
 
@@ -380,7 +380,7 @@ final class ChatScrollTests: XCTestCase {
 
             let question = ChatQuestion(
                 id: "confirm-branch",
-                text: "Which branch should Poki inspect next?",
+                text: "Which branch should Ishoki inspect next?",
                 options: [ChatQuestion.Option(label: "main"), ChatQuestion.Option(label: "release/0.5")],
                 suggested: true
             )

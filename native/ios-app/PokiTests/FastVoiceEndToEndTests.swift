@@ -2109,7 +2109,7 @@ final class FastVoiceEndToEndTests: XCTestCase {
                 await waitForCondition { voice.fastVoiceStatus == .listening }
                 XCTAssertTrue(engine.running)
                 XCTAssertFalse(second.cancelled)
-                XCTAssertEqual(voice.fastVoiceLiveCaption, AppLocalization.text("Poki couldn’t open the app."))
+                XCTAssertEqual(voice.fastVoiceLiveCaption, AppLocalization.text("Ishoki couldn’t open the app."))
                 second.emit("打开计算器", isFinal: true)
                 await waitForCondition { launches.count == 2 && voice.fastVoiceStatus == .listening }
                 XCTAssertEqual(launches, ["com.tencent.xin", "com.apple.calculator"])
@@ -2213,7 +2213,7 @@ final class FastVoiceEndToEndTests: XCTestCase {
         first.emit("发送 Sample", isFinal: true)
         await waitForCondition { recognizers.count == 2 && voice.fastVoiceStatus == .listening }
         XCTAssertTrue(voice.isOn && engine.running)
-        XCTAssertEqual(voice.fastVoiceLiveCaption, AppLocalization.text("Poki couldn’t enter text."))
+        XCTAssertEqual(voice.fastVoiceLiveCaption, AppLocalization.text("Ishoki couldn’t enter text."))
         let next = try XCTUnwrap(recognizers.dropFirst().first)
         next.emit("打开计算器", isFinal: true)
         await waitForCondition { inputs.count == 3 && voice.fastVoiceStatus == .listening }
@@ -3442,7 +3442,7 @@ final class FastVoiceEndToEndTests: XCTestCase {
         XCTAssertFalse(rawContent.contains("sk-soniox-secret-diag-test"))
         XCTAssertFalse(rawContent.contains("sk-deepseek-secret-diag-test"))
         XCTAssertFalse(rawContent.contains("Current screen:"))
-        XCTAssertFalse(rawContent.contains("Poki Fast Voice"))
+        XCTAssertFalse(rawContent.contains("Ishoki Fast Voice"))
         XCTAssertFalse(capture.lines().joined(separator: "\n").contains("打开计算器算五乘五"), "Transcript must never leak into general AppLog")
         XCTAssertFalse(DebugBundle.fileNames.contains("fast-voice-private-turns.jsonl"), "Private local diagnostic file must never be exported in DebugBundle")
 

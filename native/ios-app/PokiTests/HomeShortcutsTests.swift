@@ -72,13 +72,13 @@ final class HomeShortcutsTests: XCTestCase {
     }
 
     func testANewOwnerSeesTheExamples() {
-        XCTAssertEqual(texts(), ["Tell the team I’m late", "Star Poki", "Text Mom I’m on my way", "Book a ride home",
+        XCTAssertEqual(texts(), ["Tell the team I’m late", "Star Ishoki", "Text Mom I’m on my way", "Book a ride home",
                                  "Order my usual coffee", "Add milk to my list", "Post today’s photo"])
     }
 
     func testRoutinesThenRepeatedRequestsThenExamples() {
         XCTAssertEqual(texts(routines: [routine], requests: history),
-                       ["Order oat milk again", "Star Poki", "看看电池", "Tell the team I’m late", "Text Mom I’m on my way",
+                       ["Order oat milk again", "Star Ishoki", "看看电池", "Tell the team I’m late", "Text Mom I’m on my way",
                         "Book a ride home", "Order my usual coffee"])
     }
 
@@ -92,15 +92,15 @@ final class HomeShortcutsTests: XCTestCase {
         let busy = own.enumerated().flatMap { n, text in [HomeShortcuts.Request(text: text, at: ago(Double(n + 1))),
                                                            HomeShortcuts.Request(text: text, at: ago(Double(n + 1) + 0.5))] }
         let shown = pills(routines: [routine], requests: busy + history)
-        XCTAssertEqual(shown.map(\.text), ["Order oat milk again", "Star Poki", "看看电池", "拍一张照片", "记一条待办",
+        XCTAssertEqual(shown.map(\.text), ["Order oat milk again", "Star Ishoki", "看看电池", "拍一张照片", "记一条待办",
                                             "看看购物车", "看看购物车"])
         XCTAssertEqual(shown[1].appName, "GitHub", "a name in bold before the action, as on every pill")
         XCTAssertNotNil(shown[1].icon.flatMap(AppIconStore.carried), "GitHub's mark, carried in the app")
 
         for (language, title, prompt) in [
-            ("en", "Star Poki", "Open the GitHub app on this iPhone, go to the JosssphZhou/poki repository, and star it. If the app is not installed, stop and ask me to install it from the App Store. Do not use a browser. If I am not signed in, stop on the login screen and let me sign in myself. If I have already starred the repository, tell me and leave it starred."),
-            ("zh-Hans", "给 Poki 点 Star", "打开这台 iPhone 上的 GitHub 应用，进入 JosssphZhou/poki 仓库页，点 Star。如果没有安装 GitHub 应用，就停下并提示我先去 App Store 安装，不要使用浏览器。如果我没有登录，就停在登录页，交给我自己登录。如果我已经点过 Star，就告诉我，不要取消。"),
-            ("zh-Hant", "給 Poki 點 Star", "打開這台 iPhone 上的 GitHub 應用程式，進入 JosssphZhou/poki 儲存庫頁面，點 Star。如果沒有安裝 GitHub 應用程式，就停下並提示我先去 App Store 安裝，不要使用瀏覽器。如果我沒有登入，就停在登入頁，交給我自己登入。如果我已經點過 Star，就告訴我，不要取消。")
+            ("en", "Star Ishoki", "Open the GitHub app on this iPhone, go to the JosssphZhou/poki repository, and star it. If the app is not installed, stop and ask me to install it from the App Store. Do not use a browser. If I am not signed in, stop on the login screen and let me sign in myself. If I have already starred the repository, tell me and leave it starred."),
+            ("zh-Hans", "给 Ishoki 点 Star", "打开这台 iPhone 上的 GitHub 应用，进入 JosssphZhou/poki 仓库页，点 Star。如果没有安装 GitHub 应用，就停下并提示我先去 App Store 安装，不要使用浏览器。如果我没有登录，就停在登录页，交给我自己登录。如果我已经点过 Star，就告诉我，不要取消。"),
+            ("zh-Hant", "給 Ishoki 點 Star", "打開這台 iPhone 上的 GitHub 應用程式，進入 JosssphZhou/poki 儲存庫頁面，點 Star。如果沒有安裝 GitHub 應用程式，就停下並提示我先去 App Store 安裝，不要使用瀏覽器。如果我沒有登入，就停在登入頁，交給我自己登入。如果我已經點過 Star，就告訴我，不要取消。")
         ] {
             AppLocalization.shared.preference = language
             let star = pills(routines: [routine], requests: busy + history)[1]
@@ -117,13 +117,13 @@ final class HomeShortcutsTests: XCTestCase {
     func testTheOrderFollowsUse() {
         let recent = history + [.init(text: "打开天气看看明天", at: ago(0.3)), .init(text: "打开天气看看后天", at: ago(0.2)),
                                 .init(text: "打开天气，看看后天", at: ago(0.1))]
-        XCTAssertEqual(Array(texts(requests: recent).prefix(3)), ["看看后天", "Star Poki", "看看电池"])
+        XCTAssertEqual(Array(texts(requests: recent).prefix(3)), ["看看后天", "Star Ishoki", "看看电池"])
     }
 
     func testAForgottenShortcutStaysAway() {
         let key = HomeShortcuts.normalize("打开设置看看电池")
         XCTAssertEqual(Array(texts(requests: history, forgotten: [key]).prefix(3)),
-                       ["Tell the team I’m late", "Star Poki", "Text Mom I’m on my way"])
+                       ["Tell the team I’m late", "Star Ishoki", "Text Mom I’m on my way"])
         let example = HomeShortcuts.normalize("Tell the team I’m late")
         XCTAssertFalse(texts(forgotten: [example]).contains("Tell the team I’m late"))
     }
@@ -275,7 +275,7 @@ final class HomeShortcutsTests: XCTestCase {
             XCTAssertNotNil(AppIconStore.shared.icon(shown[0].app), "\(shown[0])")
             XCTAssertEqual(shown[2].prompt, "Water the plants")
             XCTAssertEqual(shown[2].text, "Water the plants")
-            XCTAssertEqual(shown[2].app, "", "no app: AppIconView draws Poki's icon")
+            XCTAssertEqual(shown[2].app, "", "no app: AppIconView draws Ishoki's icon")
         }
     }
 

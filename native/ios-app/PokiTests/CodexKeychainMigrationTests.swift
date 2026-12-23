@@ -981,7 +981,7 @@ final class CodexKeychainMigrationTests: XCTestCase {
     }
 
     private func makeTestModelKeysService() -> String {
-        let service = "Poki ModelKeys Test.\(UUID().uuidString)"
+        let service = "Ishoki ModelKeys Test.\(UUID().uuidString)"
         createdServices.append(service)
         return service
     }

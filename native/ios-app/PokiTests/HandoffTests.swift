@@ -107,6 +107,6 @@ final class HandoffTests: XCTestCase {
         XCTAssertTrue(TestAppFactory.makeApp().wantsOn)
 
         UserDefaults.standard.set(false, forKey: "wantsOn")
-        XCTAssertFalse(TestAppFactory.makeApp().wantsOn, "an owner who turned Poki off keeps it off")
+        XCTAssertFalse(TestAppFactory.makeApp().wantsOn, "an owner who turned Ishoki off keeps it off")
     }
 }

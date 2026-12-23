@@ -57,7 +57,7 @@ final class SetupNoticeUITests: XCTestCase {
         XCTAssertTrue(decline.waitForExistence(timeout: 10))
         decline.tap()
 
-        let help = app.staticTexts["Set Location to Always in Settings to finish this step. Poki never records your location."]
+        let help = app.staticTexts["Set Location to Always in Settings to finish this step. Ishoki never records your location."]
         XCTAssertTrue(help.waitForExistence(timeout: 5))
         XCTAssertFalse(app.alerts["Choose Always"].exists)
     }

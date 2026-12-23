@@ -7,7 +7,7 @@ import XCTest
 final class SetupSettingsTests: XCTestCase {
     func testSystemSetupStepsOpenSettingsRoot() {
         for step: SetupStep in [.runner, .developerMode, .pairing, .automation] {
-            XCTAssertEqual(settingsURL(for: step)?.absoluteString, "App-prefs:", "\(step) must not open Poki's App permissions")
+            XCTAssertEqual(settingsURL(for: step)?.absoluteString, "App-prefs:", "\(step) must not open Ishoki's App permissions")
         }
     }
 
@@ -74,15 +74,15 @@ final class SetupSettingsTests: XCTestCase {
     func testSetupAndPairingCompletionNeverShowTaskStandby() {
         let controller = ActivityController()
         controller.canStart = { false }
-        controller.update { $0.phase = .setup; $0.headline = "Setting up Poki" }
-        XCTAssertEqual(controller.state.face.content, String(activity: "Setting up Poki"))
+        controller.update { $0.phase = .setup; $0.headline = "Setting up Ishoki" }
+        XCTAssertEqual(controller.state.face.content, String(activity: "Setting up Ishoki"))
         XCTAssertNil(controller.state.face.subtitle)
 
         controller.update { $0.phase = .pairing; $0.headline = "Pair in Settings" }
         controller.update { $0.phase = .idle; $0.headline = "Paired" }
         let finished = controller.state.face
         XCTAssertEqual(finished.content, String(activity: "Pairing complete"))
-        XCTAssertEqual(finished.subtitle, String(activity: "Return to Poki to continue."))
+        XCTAssertEqual(finished.subtitle, String(activity: "Return to Ishoki to continue."))
         XCTAssertNil(finished.event)
 
         controller.update { $0.headline = "Waiting for agent" }

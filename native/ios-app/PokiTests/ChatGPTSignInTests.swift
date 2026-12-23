@@ -17,7 +17,7 @@ final class ChatGPTSignInTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         codexService = "Codex Auth Test.\(UUID().uuidString)"
-        modelKeysService = "Poki ModelKeys Test.\(UUID().uuidString)"
+        modelKeysService = "Ishoki ModelKeys Test.\(UUID().uuidString)"
         codexHome = FileManager.default.temporaryDirectory
             .appendingPathComponent("chatgpt-signin-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: codexHome, withIntermediateDirectories: true)

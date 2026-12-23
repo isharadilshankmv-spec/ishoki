@@ -2053,7 +2053,7 @@ final class GeminiVoiceTests: XCTestCase {
         XCTAssertEqual(voice.phase, .thinking, "synthetic pre-tool interrupt clear must keep VoiceModel in .thinking while awaiting post-tool reply")
         XCTAssertFalse(
             voice.lines.contains { $0.role == .poki && $0.text.contains("发送一封感谢信") },
-            "stale pre-tool tail must not be recorded as Poki's answer"
+            "stale pre-tool tail must not be recorded as Ishoki's answer"
         )
         await time.advance(65)
         XCTAssertTrue(

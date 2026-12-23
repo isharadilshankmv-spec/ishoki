@@ -57,7 +57,7 @@ final class AppLaunchPromptTests: XCTestCase {
         let calls = [
             CallRecord(name: "report_plan", arguments: "{}", answer: "Plan published. Continue.", ms: 2, ok: true),
             CallRecord(name: "do", arguments: #"{"actions":[{"launch":"com.taobao.taobao"}]}"#,
-                       answer: "app: Poki\nerror: launch com.taobao.taobao: no app with that bundle id is installed on this device\nelements (3):",
+                       answer: "app: Ishoki\nerror: launch com.taobao.taobao: no app with that bundle id is installed on this device\nelements (3):",
                        ms: 120, ok: false),
             CallRecord(name: "do", arguments: #"{"actions":[{"run":"Order my usual"},{"type":"hello","ref":3},{"key":"return"},{"swipe":"sideways please"},{"finish":true}]}"#,
                        answer: "error: the field holds hello", ms: 80, ok: false),
@@ -72,7 +72,7 @@ final class AppLaunchPromptTests: XCTestCase {
         XCTAssertEqual(entry.calls[2].actions, ["run", "type", "key return", "swipe"], "no routine name, no text, no free-form direction")
         XCTAssertEqual(entry.calls[2].error, "failed")
         XCTAssertEqual(entry.calls[3].actions, ["launch com.taobao.taobao4iphone", "launch", "launch com.strava.stravaride"],
-                       "an app Poki lists or the phone has is kept; a made-up dotted string is not")
+                       "an app Ishoki lists or the phone has is kept; a made-up dotted string is not")
         // A type with a ref is a type every time, whichever key the dictionary gives first.
         for _ in 0..<200 {
             XCTAssertEqual(ChatDebugLog.actions(#"{"actions":[{"ref":3,"type":"hello"},{"tap":4,"count":2},{"mystery":1}]}"#), ["type", "tap", "other"])

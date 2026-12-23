@@ -103,7 +103,7 @@ final class MessageMarkdownTests: XCTestCase {
                 parser.delegate = labels
                 XCTAssertTrue(parser.parse())
                 let answer = labels.text.filter { $0 != "Show the answer with formatting." }
-                    .filter { !$0.isEmpty && $0 != "Poki" && $0 != "Not set up" }
+                    .filter { !$0.isEmpty && $0 != "Ishoki" && $0 != "Poki" && $0 != "Not set up" }
                 let wanted = expected[length - 1]
                 observations.append(["input": prefix, "expected": wanted, "labels": answer.joined(separator: " | ")])
                 XCTAssertFalse(answer.contains { $0.contains("#") || $0.contains("*") || $0.contains("`") || $0.contains("[") || $0.contains("](http") }, "Raw markers at prefix \(prefix.debugDescription): \(answer)")

@@ -75,7 +75,7 @@ final class VoiceOptionsTests: XCTestCase {
             "Speaking Voice",
             "Choose Voice",
             "Changes apply to your next voice conversation.",
-            "Poki uses this ChatGPT sign-in for live voice when ChatGPT is selected as your chat account. Choose from ChatGPT’s official voices.",
+            "Ishoki uses this ChatGPT sign-in for live voice when ChatGPT is selected as your chat account. Choose from ChatGPT’s official voices.",
         ]
 
         var englishNames: [LiveVoiceOption: String] = [:]

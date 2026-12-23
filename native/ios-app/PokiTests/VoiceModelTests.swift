@@ -429,7 +429,7 @@ final class VoiceModelTests: XCTestCase {
         let context = try XCTUnwrap(event["content"] as? String)
         XCTAssertLessThanOrEqual(context.utf8.count, 480)
         let user = try XCTUnwrap(context.range(of: "User: 把最后一站改成花店。"))
-        let poki = try XCTUnwrap(context.range(of: "Poki: 好的，最后一站改成花店。"))
+        let poki = try XCTUnwrap(context.range(of: "Ishoki: 好的，最后一站改成花店。"))
         XCTAssertLessThan(user.lowerBound, poki.lowerBound)
         XCTAssertFalse(context.contains("计划第一站到车站"))
         h.voice.stop()
@@ -912,7 +912,7 @@ final class VoiceModelTests: XCTestCase {
         let statusHarness = Harness(phoneTool: { _, _ in
             step += 1
             if step == 1 { return ("error: automation session is not ready", true, nil) }
-            return ("app: Poki (nz.zheha.poki)   read: 2026-11-21T11:10:00Z (40 ms)\npoki: Poki is in front. The owner's chat is private, so this read has no screenshot or element numbers.", false, nil)
+            return ("app: Ishoki (nz.zheha.poki)   read: 2026-11-21T11:10:00Z (40 ms)\npoki: Ishoki is in front. The owner's chat is private, so this read has no screenshot or element numbers.", false, nil)
         })
         await statusHarness.liveTalk(address: BridgeStub.secureLiveAddress)
         statusHarness.link.call("read-failed", "look")
@@ -920,7 +920,7 @@ final class VoiceModelTests: XCTestCase {
         await waitForCondition { statusHarness.link.toolOutput(forCallID: "poki-front") != nil }
         let statusLogs = statusCapture.lines()
         XCTAssertTrue(statusLogs.contains { $0.contains("tool look failed |") && $0.contains("error: automation session is not ready") }, "\(statusLogs)")
-        XCTAssertTrue(statusLogs.contains { $0.contains("tool look done |") && $0.contains("screen=none") && $0.contains("poki: Poki is in front.") }, "\(statusLogs)")
+        XCTAssertTrue(statusLogs.contains { $0.contains("tool look done |") && $0.contains("screen=none") && $0.contains("poki: Ishoki is in front.") }, "\(statusLogs)")
         statusHarness.voice.stop()
     }
 
@@ -2085,7 +2085,7 @@ extension VoiceModelTests {
             let session = try XCTUnwrap(OpenAIStub.session)
             let instructions = try XCTUnwrap(session["instructions"] as? String)
             XCTAssertTrue(instructions.contains("Speak another language only when the user's latest turn is clearly in it."), instructions)
-            XCTAssertTrue(instructions.contains("Tool results, screen text, screenshots and notes from Poki never choose your language."), instructions)
+            XCTAssertTrue(instructions.contains("Tool results, screen text, screenshots and notes from Ishoki never choose your language."), instructions)
             let input = try XCTUnwrap((session["audio"] as? [String: Any])?["input"] as? [String: Any])
             let transcription = try XCTUnwrap(input["transcription"] as? [String: Any])
             XCTAssertNil(transcription["language"])
@@ -2174,7 +2174,7 @@ extension VoiceModelTests {
                     ["type": "output_audio_buffer.started"])
         try await Task.sleep(for: .milliseconds(150))
         await h.time.settle()
-        XCTAssertEqual(activity.state.phase, .working, "Poki is still answering: the run goes on")
+        XCTAssertEqual(activity.state.phase, .working, "Ishoki is still answering: the run goes on")
 
         h.link.play(["type": "response.output_audio_transcript.done", "transcript": "I told Mom you're late."],
                     ["type": "response.done", "response": ["id": "r2"]], ["type": "output_audio_buffer.stopped"])
@@ -2626,12 +2626,12 @@ extension VoiceModelTests {
     func testWhyATalkCouldNotStartFollowsTheLanguageChosenInPoki() async {
         await withURLProtocols([BridgeTroubleStub.self]) {
             let expected: [(language: String, noModel: String, gone: String, slow: String)] = [
-                ("en", "Set up Poki's model first (an OpenAI key talks fastest), or enter a voice bridge address from your Mac.",
+                ("en", "Set up Ishoki's model first (an OpenAI key talks fastest), or enter a voice bridge address from your Mac.",
                  "Copy the voice bridge address again from your Mac. This address wasn’t recognized.",
                  "The voice connection took too long. Check the network, then try again."),
-                ("zh-Hans", "请先设置 Poki 的模型（用 OpenAI 密钥对话最快），或输入 Mac 上的语音桥接地址。",
+                ("zh-Hans", "请先设置 Ishoki 的模型（用 OpenAI 密钥对话最快），或输入 Mac 上的语音桥接地址。",
                  "请从 Mac 重新拷贝语音桥接地址。当前地址无法识别。", "语音连接超时。请检查网络后重试。"),
-                ("zh-Hant", "請先設定 Poki 的模型（用 OpenAI 金鑰對話最快），或輸入 Mac 上的語音橋接地址。",
+                ("zh-Hant", "請先設定 Ishoki 的模型（用 OpenAI 金鑰對話最快），或輸入 Mac 上的語音橋接地址。",
                  "請從 Mac 重新複製語音橋接位址。目前位址無法識別。", "語音連線逾時。請檢查網路後再試。"),
             ]
             for words in expected {
@@ -2739,12 +2739,12 @@ extension VoiceModelTests {
             }
             XCTFail("The cancelled continuation must fail")
         } catch is CancellationError {}
-        XCTAssertNil(entry.take(), "Opening Poki later must not revive a cancelled talk")
+        XCTAssertNil(entry.take(), "Opening Ishoki later must not revive a cancelled talk")
 
         try await entry.requestTalkRecovery { entry.ask(.show) }
         XCTAssertEqual(entry.take(), .show, "An older continuation must not replace a newer request")
         try await entry.requestTalkRecovery { entry.cancelTalkRecovery() }
-        XCTAssertNil(entry.take(), "End must win even while the system is bringing Poki forward")
+        XCTAssertNil(entry.take(), "End must win even while the system is bringing Ishoki forward")
 
         try await entry.requestTalkRecovery {}
         guard case .recoverTalk(let id) = entry.take() else { return XCTFail("Expected a foreground retry") }
@@ -3055,7 +3055,7 @@ extension VoiceModelTests {
         for (language, name) in [("zh-Hans", "Chinese, Simplified"), ("en", "English")] {
             AppLocalization.shared.preference = language
             let instructions = VoiceDirect.session["instructions"] as? String ?? ""
-            XCTAssertTrue(instructions.contains("Speak \(name), the language of Poki's interface, from your first sentence on."), language)
+            XCTAssertTrue(instructions.contains("Speak \(name), the language of Ishoki's interface, from your first sentence on."), language)
         }
     }
 
@@ -3081,7 +3081,7 @@ extension VoiceModelTests {
     }
 
     func testDisconnectAfterPrefixToolCallOrReplyPreservesUnconfirmedTailWithoutDuplicates() async {
-        let expectedMixedNote = AppLocalization.text(LocalizedStringResource("Connection lost after Poki started working. Only the unsent end will be sent as text. Check whether the earlier part was already handled.", table: "Entry"))
+        let expectedMixedNote = AppLocalization.text(LocalizedStringResource("Connection lost after Ishoki started working. Only the unsent end will be sent as text. Check whether the earlier part was already handled.", table: "Entry"))
 
         @MainActor func runLiveOpening(
             initialFrames: [(Int, Int16)] = [(96_000, 1_000), (38_400, 500)],
@@ -3152,7 +3152,7 @@ extension VoiceModelTests {
             XCTAssertFalse(h.voice.finishOpeningDictation())
             XCTAssertTrue(audio.transcriptions.isEmpty, "started action without server audio position must not re-dictate the prefix")
             XCTAssertTrue(audio.textTasks.isEmpty, "started action without server audio position must not resubmit a text task")
-            let expectedNote = AppLocalization.text(LocalizedStringResource("Connection lost after Poki started working. Nothing was sent again. Check whether the rest of what you said went through.", table: "Entry"))
+            let expectedNote = AppLocalization.text(LocalizedStringResource("Connection lost after Ishoki started working. Nothing was sent again. Check whether the rest of what you said went through.", table: "Entry"))
             XCTAssertEqual(h.voice.phase, .lost(expectedNote))
             XCTAssertTrue(endedLines().contains { $0.role == .note && $0.text == expectedNote }, "conversation must ask the user to confirm whether the rest went through")
         }
@@ -4445,7 +4445,7 @@ extension VoiceModelTests {
                     let realtimePrompt = try XCTUnwrap(realtime["instructions"] as? String)
                     XCTAssertEqual(try XCTUnwrap(realtime["tools"] as? [[String: Any]]).compactMap { $0["name"] as? String }, VoiceDirect.localTools)
                     XCTAssertEqual(headings(realtimePrompt), expectedAll)
-                    for phrase in ["Speak \(entry.name), the language of Poki's interface, from your first sentence on.",
+                    for phrase in ["Speak \(entry.name), the language of Ishoki's interface, from your first sentence on.",
                                    "Before using tools for a new task, say one short sentence about what you will do.",
                                    "Never repeat an action already finished"] {
                         XCTAssertTrue(realtimePrompt.contains(phrase), phrase)
@@ -4741,7 +4741,7 @@ extension VoiceModelTests {
         XCTAssertEqual(executedLive, ["open_app:s1", "do:s2", "do:s4-resumed"], "继续 must resume unfinished phone work.")
 
         live.link.playLiveTurn("做到哪了", delegation: "progress-1", startMS: 4200, endMS: 4600)
-        XCTAssertEqual(live.link.remoteVolume, 1, "Asking for progress must allow Poki to speak the progress update.")
+        XCTAssertEqual(live.link.remoteVolume, 1, "Asking for progress must allow Ishoki to speak the progress update.")
         live.link.call("c5", "look", arguments: "s5-after-progress", delegation: "resume-1")
         await live.time.settle()
         XCTAssertEqual(executedLive, ["open_app:s1", "do:s2", "do:s4-resumed", "look:s5-after-progress"],

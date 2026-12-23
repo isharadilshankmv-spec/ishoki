@@ -36,7 +36,7 @@ final class VoiceAppsTests: XCTestCase {
         defer { original.cancel() }
         await fulfillment(of: [started], timeout: 5)
         let whileWaiting = await core.tool("look", arguments: "{}")
-        XCTAssertTrue(whileWaiting.text.contains("Poki is waiting for automation to be ready"), whileWaiting.text)
+        XCTAssertTrue(whileWaiting.text.contains("Ishoki is waiting for automation to be ready"), whileWaiting.text)
         let beforeAuthorization = await transport.launches
         XCTAssertEqual(beforeAuthorization, 0, "The original action must not be sent before authorization")
 

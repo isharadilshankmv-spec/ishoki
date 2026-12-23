@@ -50,7 +50,7 @@ final class MemorySourceNavigationUITests: XCTestCase {
             let note = app.staticTexts["Synthetic source memory"]
             let field = app.staticTexts["Source"]
             let candidates = app.buttons.matching(NSPredicate(format:
-                "identifier == %@ AND label BEGINSWITH %@", "memory.page.about", "Poki, "))
+                "identifier == %@ AND label BEGINSWITH %@", "memory.page.about", "Ishoki, "))
             if note.exists, field.exists, candidates.count == 1 {
                 source = candidates.firstMatch
             }
@@ -279,7 +279,7 @@ final class MemorySourceNavigationUITests: XCTestCase {
         }
         func editorText() -> String {
             let value = composer.value as? String ?? ""
-            return value == "Message Poki" ? "" : value
+            return value == "Message Ishoki" ? "" : value
         }
         guard editorText().isEmpty else {
             XCTFail("Unexpected existing draft")

@@ -65,7 +65,7 @@ final class ChatHarnessTests: XCTestCase {
             FakeCompletions.text("Ready to capture."),
         ])
         let chat = chat(on: server)
-        chat.send("Hide Poki’s Live Activity so I can take a screenshot.")
+        chat.send("Hide Ishoki’s Live Activity so I can take a screenshot.")
         try await waitForTask(chat)
 
         let request = try XCTUnwrap(server.requests.first)
@@ -73,7 +73,7 @@ final class ChatHarnessTests: XCTestCase {
         XCTAssertTrue(tools.contains { ($0["function"] as? [String: Any])?["name"] as? String == "hide_live_activity" })
         let receipt = try XCTUnwrap(chat.savedCalls.first { $0.name == "hide_live_activity" })
         XCTAssertTrue(receipt.ok, receipt.answer)
-        XCTAssertTrue(receipt.answer.contains("until this task ends and Poki is opened again"))
+        XCTAssertTrue(receipt.answer.contains("until this task ends and Ishoki is opened again"))
     }
 
     func testCountedMessageScrollShowsVerifiedProgressAndStopsAtTheTarget() async throws {
@@ -155,13 +155,13 @@ final class ChatHarnessTests: XCTestCase {
         ])
         let chat = chat(on: server, transport: transport, kind: .poki)
         chat.newConversation()
-        let clarified = expectation(description: "Poki asks which conversation")
+        let clarified = expectation(description: "Ishoki asks which conversation")
         ChatModel.afterTask = { _ in clarified.fulfill() }
         chat.send("Scroll up 100 messages.")
         await fulfillment(of: [clarified], timeout: 10)
         XCTAssertTrue(chat.entries.contains { if case .poki("Which conversation should I open?") = $0.kind { true } else { false } })
 
-        let completed = expectation(description: "Poki ends the continued scroll task")
+        let completed = expectation(description: "Ishoki ends the continued scroll task")
         var result: TaskResult?
         ChatModel.afterTask = { result = $0.result; completed.fulfill() }
         try await sendCountedScrollComposer("The current group.", replying: true, chat: chat)
@@ -496,7 +496,7 @@ final class ChatHarnessTests: XCTestCase {
         let transport = MessageListTransport()
         let chat = chat(on: server, transport: transport, kind: .poki)
         chat.newConversation()
-        let asked = expectation(description: "Poki asks for the group after looking")
+        let asked = expectation(description: "Ishoki asks for the group after looking")
         var firstResult: TaskResult?
         ChatModel.afterTask = { firstResult = $0.result; asked.fulfill() }
         chat.send("往上翻 100 条消息")
@@ -564,7 +564,7 @@ final class ChatHarnessTests: XCTestCase {
         ])
         let chat = chat(on: server, transport: transport, kind: .poki)
         chat.newConversation()
-        let asked = expectation(description: "Poki asks for the group")
+        let asked = expectation(description: "Ishoki asks for the group")
         ChatModel.afterTask = { _ in asked.fulfill() }
         chat.send("往上翻 100 条消息")
         await fulfillment(of: [asked], timeout: 10)
@@ -854,7 +854,7 @@ final class ChatHarnessTests: XCTestCase {
         app.host.setPaused(false)
         let activity = try XCTUnwrap(Activity<PokiActivityAttributes>.activities.first {
             !existingActivities.contains($0.id) && $0.activityState == .active
-        }, "Starting a Poki session must create an active Live Activity")
+        }, "Starting an Ishoki session must create an active Live Activity")
         XCTAssertEqual(activity.content.state.phase, .idle)
         chat.send("Focus the test field in Notes after reading Safari", inSplitView: true)
 
@@ -3600,8 +3600,8 @@ final class ChatHarnessTests: XCTestCase {
         let saved = AppLocalization.shared.preference
         defer { AppLocalization.shared.preference = saved }
         AppLocalization.shared.preference = "zh-Hant"
-        let value = AppLocalization.bundle.localizedString(forKey: "Answer in Poki", value: "Answer in Poki", table: "LiveActivity")
-        XCTAssertEqual(value, "在 Poki 裡回答")
+        let value = AppLocalization.bundle.localizedString(forKey: "Answer in Ishoki", value: "Answer in Ishoki", table: "LiveActivity")
+        XCTAssertEqual(value, "在 Ishoki 裡回答")
     }
 
     /// The `questionApps` sample aligns its English, Simplified Chinese, and Traditional Chinese
@@ -4641,7 +4641,7 @@ final class ChatHarnessTests: XCTestCase {
               "ok": 4,
               "failuresInARow": 0,
               "lastMs": 1400,
-              "savedBy": "Poki",
+              "savedBy": "Ishoki",
               "created": "2026-11-15T08:00:00Z",
               "updated": "2026-11-18T09:30:00Z"
             },
@@ -4662,7 +4662,7 @@ final class ChatHarnessTests: XCTestCase {
               "ok": 2,
               "failuresInARow": 0,
               "lastMs": 1100,
-              "savedBy": "Poki",
+              "savedBy": "Ishoki",
               "created": "2026-11-14T08:00:00Z",
               "updated": "2026-11-18T08:30:00Z"
             },
@@ -4701,7 +4701,7 @@ final class ChatHarnessTests: XCTestCase {
               "ok": 3,
               "failuresInARow": 0,
               "lastMs": 300,
-              "savedBy": "Poki",
+              "savedBy": "Ishoki",
               "created": "2026-11-12T08:00:00Z",
               "updated": "2026-11-18T06:30:00Z"
             }
@@ -4716,7 +4716,7 @@ final class ChatHarnessTests: XCTestCase {
             {
               "id": "n102",
               "text": "妈妈在通讯录里存的名字是 Mama",
-              "by": "Poki",
+              "by": "Ishoki",
               "at": "2026-11-17T15:20:00Z"
             }
           ],
@@ -4877,7 +4877,7 @@ final class ChatHarnessTests: XCTestCase {
         XCTAssertEqual(counts[4], counts[3], "Empty finish do must not trigger an extra screen read")
         XCTAssertEqual(transport.screenReads, counts[3], "Empty finish do must not trigger an extra screen read")
         XCTAssertFalse(taskLogs.contains { $0.contains("[agent] started: Look at the screen") }, "Empty finish do must not log a Look at the screen step: \(taskLogs)")
-        XCTAssertFalse(taskLogs.contains { $0.contains("a tap hit the Live Activity") }, "Returning to Poki on empty finish must not misreport a Live Activity tap: \(taskLogs)")
+        XCTAssertFalse(taskLogs.contains { $0.contains("a tap hit the Live Activity") }, "Returning to Ishoki on empty finish must not misreport a Live Activity tap: \(taskLogs)")
     }
 
     func testStrippingScreenshotIDPreservesManualUnlockRequiredAndReplayedSkills() {

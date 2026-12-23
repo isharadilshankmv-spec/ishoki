@@ -622,7 +622,7 @@ final class FastVoiceActionsTests: XCTestCase {
         let result = await actions.run("关闭美团外卖首页浮层") { _ in }
         XCTAssertEqual(taps, [3])
         XCTAssertEqual(reads, 1)
-        XCTAssertEqual(result, .failed(AppLocalization.text("Poki couldn’t tap the control.")))
+        XCTAssertEqual(result, .failed(AppLocalization.text("Ishoki couldn’t tap the control.")))
     }
 
     @MainActor
@@ -678,7 +678,7 @@ final class FastVoiceActionsTests: XCTestCase {
         XCTAssertEqual(FastVoiceFastPath.match("请打开一下计算器吧"), .openApp(bundleID: "com.apple.calculator"))
         XCTAssertEqual(FastVoiceFastPath.match("打开计算机"), .openApp(bundleID: "com.apple.calculator"))
         XCTAssertEqual(FastVoiceFastPath.match("Open Calculator,"), .openApp(bundleID: "com.apple.calculator"))
-        XCTAssertEqual(FastVoiceFastPath.match("Hey Poki, please open the Calculator app."), .openApp(bundleID: "com.apple.calculator"))
+        XCTAssertEqual(FastVoiceFastPath.match("Hey Ishoki, please open the Calculator app."), .openApp(bundleID: "com.apple.calculator"))
         XCTAssertEqual(FastVoiceFastPath.match("打开小红书。"), .openApp(bundleID: "com.xingin.discover"))
         if case .openApp(let bilibiliID)? = FastVoiceFastPath.match("打开B站") {
             XCTAssertTrue(["tv.danmaku.bilianime", "com.bilibili.inter"].contains(bilibiliID), bilibiliID)
@@ -913,7 +913,7 @@ final class FastVoiceActionsTests: XCTestCase {
         guard case .failed(let failedMessage) = failedOutcome else {
             return XCTFail("Launch error must return .failed without trailing look, got \(failedOutcome)")
         }
-        XCTAssertEqual(failedMessage, AppLocalization.text("Poki couldn’t open the app."))
+        XCTAssertEqual(failedMessage, AppLocalization.text("Ishoki couldn’t open the app."))
         XCTAssertEqual(errorFallbackLooks, 0, "Failed standalone open must not fall back to a trailing look")
         XCTAssertEqual(errorFallbackStreams, 0, "Failed standalone open must not start a cloud model turn")
     }
@@ -1206,7 +1206,7 @@ final class FastVoiceActionsTests: XCTestCase {
     @MainActor
     func testPokiScreenSuggestsLaunchInsteadOfHome() {
         let normalized = FastVoiceActions.formattedScreenText(
-            for: "poki: Poki is in front. Start the task in its app: do {launch: \"bundle id\"}. To search for an app, send {button: \"home\"} by itself."
+            for: "poki: Ishoki is in front. Start the task in its app: do {launch: \"bundle id\"}. To search for an app, send {button: \"home\"} by itself."
         )
         XCTAssertFalse(normalized.contains(#"{button: "home"}"#))
         XCTAssertTrue(normalized.contains("launch <app_name_or_bundle_id>"))
@@ -1947,7 +1947,7 @@ final class FastVoiceActionsTests: XCTestCase {
         let tap: JSON = ["tap": 1]
         let type: JSON = ["type": "Sample", "ref": 2]
         let cases: [(String, String, [JSON], FastVoiceRunOutcome)] = [
-            ("post", "type \"Sample\" ref 2\ntap 1", [type, tap], .failed(AppLocalization.text("Poki couldn’t tap the control."))),
+            ("post", "type \"Sample\" ref 2\ntap 1", [type, tap], .failed(AppLocalization.text("Ishoki couldn’t tap the control."))),
             ("scroll", "scroll_to \"Focus\"\ntap 1", [["scroll_to": "Focus"], tap], .completed),
             ("open", "launch com.example", [["launch": ["bundle": "com.example"]]], .completed),
             ("openTap", "launch com.example\ntap 1", [["launch": ["bundle": "com.example"]], tap], .completed),
@@ -1955,9 +1955,9 @@ final class FastVoiceActionsTests: XCTestCase {
             ("return", "key return", [["key": "return"]], .completed),
             ("enter", "key enter", [["key": "enter"]], .completed),
             ("read", "key return", [["key": "return"]], .dispatched),
-            ("tap", "tap 1", [tap], .failed(AppLocalization.text("Poki couldn’t tap the control."))),
-            ("type", "tap 1\ntype \"Sample\" ref 2", [tap, type], .failed(AppLocalization.text("Poki couldn’t enter text."))),
-            ("key", "key return", [["key": "return"]], .failed(AppLocalization.text("Poki couldn’t press the key."))),
+            ("tap", "tap 1", [tap], .failed(AppLocalization.text("Ishoki couldn’t tap the control."))),
+            ("type", "tap 1\ntype \"Sample\" ref 2", [tap, type], .failed(AppLocalization.text("Ishoki couldn’t enter text."))),
+            ("key", "key return", [["key": "return"]], .failed(AppLocalization.text("Ishoki couldn’t press the key."))),
         ]
         for (scenario, lines, expected, outcome) in cases {
             var calls = 0
@@ -2267,7 +2267,7 @@ final class FastVoiceActionsTests: XCTestCase {
         // notes, unknown-size warnings, Duo Split View, did/error, unconfirmed touch, and elements.
         let rawScreenT1 = """
         app: Contacts (com.apple.MobileAddressBook)   read: 2026-12-17T08:30:12Z (145 ms)   screen: 402x874 pt   note: screenshot cached
-        Duo Split View: Poki is on the left. The picture, elements and input are for the right pane.
+        Duo Split View: Ishoki is on the left. The picture, elements and input are for the right pane.
         screenshot: 402 px wide, 1 px = 1 screen point (logical points x 0..402, y 0..874; the same points as the frames and taps, never 0..1000 normalized)
         did: tap 1
         error: transient warning
@@ -2277,7 +2277,7 @@ final class FastVoiceActionsTests: XCTestCase {
         """
         let rawScreenT2 = """
         app: Contacts (com.apple.MobileAddressBook)   read: 2026-12-17T08:30:17Z (98 ms)   screen: 402x874 pt   note: screenshot cached
-        Duo Split View: Poki is on the left. The picture, elements and input are for the right pane.
+        Duo Split View: Ishoki is on the left. The picture, elements and input are for the right pane.
         screenshot: 402 px wide, 1 px = 1 screen point (logical points x 0..402, y 0..874; the same points as the frames and taps, never 0..1000 normalized)
         did: tap 1
         error: transient warning
@@ -2292,7 +2292,7 @@ final class FastVoiceActionsTests: XCTestCase {
         XCTAssertFalse(compactT1.contains("(145 ms)"))
         XCTAssertFalse(compactT1.contains("1 px = 1 screen point"))
         XCTAssertTrue(compactT1.contains("app: Contacts (com.apple.MobileAddressBook)   screen: 402x874 pt   note: screenshot cached"))
-        XCTAssertTrue(compactT1.contains("Duo Split View: Poki is on the left."))
+        XCTAssertTrue(compactT1.contains("Duo Split View: Ishoki is on the left."))
         XCTAssertTrue(compactT1.contains("did: tap 1"))
         XCTAssertTrue(compactT1.contains("error: transient warning"))
         XCTAssertTrue(compactT1.contains("touch effect: unconfirmed"))

@@ -23,7 +23,7 @@ final class DebugBundleTests: XCTestCase {
     }
 
     func testOrdinaryLogLinesStayReadable() {
-        for line in [#""passcode_noted" : true"#, "12:01:02.345 [runner] started: Look at the screen", "loopback proxy, Wi-Fi on, path satisfied", "Poki 0.4.7 (70) on iOS 27.3"] {
+        for line in [#""passcode_noted" : true"#, "12:01:02.345 [runner] started: Look at the screen", "loopback proxy, Wi-Fi on, path satisfied", "Ishoki 0.4.7 (70) on iOS 27.3"] {
             XCTAssertEqual(DebugRedactor.redact(line), line)
         }
     }

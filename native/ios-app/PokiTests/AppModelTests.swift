@@ -284,7 +284,7 @@ final class AppModelTests: XCTestCase {
     /// A pairing refusal is kept until the phone accepts again; a disk-image refusal re-downloads.
     func testPairingRefusalThenAcceptance() {
         let (model, _) = model()
-        model.runnerChanged(RunnerStatus(state: "failed", detail: "the phone refused the pairing", fix: "Pair again in Poki's setup.", code: "pairing"))
+        model.runnerChanged(RunnerStatus(state: "failed", detail: "the phone refused the pairing", fix: "Pair again in Ishoki's setup.", code: "pairing"))
         XCTAssertNotNil(model.pairingTrouble)
         model.runnerChanged(RunnerStatus(state: "launching"))
         XCTAssertNil(model.pairingTrouble)
@@ -1105,7 +1105,7 @@ final class InProcessPasscodeTests: XCTestCase {
         await handOverToTheMountedImage()
         session.answer(["ok": false, "code": "missing_framework"])
         await waitFor("the local session failure") { self.model.localSessionTrouble != nil }
-        try await assertLoopbackPageShowsSessionTrouble(expected: "Poki could not open its own automation session (missing_framework)")
+        try await assertLoopbackPageShowsSessionTrouble(expected: "Ishoki could not open its own automation session (missing_framework)")
 
         session.holdNextOpen()
         model.runnerChanged(RunnerStatus(state: "running", code: "local_ddi"))
@@ -1229,7 +1229,7 @@ final class InProcessPasscodeTests: XCTestCase {
         model.runnerChanged(RunnerStatus(state: "running"))
         session.setAuthorizationWait(4)
         model.checkIdle(now: Date().addingTimeInterval(6))
-        XCTAssertTrue(model.passcodeHint, "Poki's home asks the owner for the passcode")
+        XCTAssertTrue(model.passcodeHint, "Ishoki's home asks the owner for the passcode")
         let waiting = model.host.currentRunner
         guard case .awaitingAutomationAuthorization(let detail) = waiting else {
             return XCTFail(waiting.describe)
@@ -1241,7 +1241,7 @@ final class InProcessPasscodeTests: XCTestCase {
         await waitFor("iOS gave up on the passcode") { !self.model.passcodeHint && !self.model.host.currentRunner.describe.hasPrefix("starting") }
         let failed = model.host.currentRunner.describe
         XCTAssertTrue(failed.contains("owner did not enter the iPhone passcode"), failed)
-        XCTAssertTrue(failed.contains("the owner turns Poki off and on"), failed)
+        XCTAssertTrue(failed.contains("the owner turns Ishoki off and on"), failed)
 
         // Poki does not ask again by itself, so the next call hears it at once instead of waiting.
         let core = PokiCore(config: CoreConfig(), host: model.host, transport: SessionScreenTransport(session: session))
@@ -1365,7 +1365,7 @@ final class InProcessPasscodeTests: XCTestCase {
 
         // No idle time is waited for: the end of the task closes the session.
         model.chatTaskEnded(reply: nil, session: "test", acted: true)
-        await waitFor("the completed task closes automation at once, even while Poki is in front") {
+        await waitFor("the completed task closes automation at once, even while Ishoki is in front") {
             !self.session.isOpen && self.model.runnerPaused
         }
         XCTAssertFalse(model.hasOpenInProcessSession)
@@ -1402,7 +1402,7 @@ final class InProcessPasscodeTests: XCTestCase {
                 await waitFor("iOS 26: the late session is kept with Automation Mode off") { self.session.pauses > pauses }
             }
             XCTAssertFalse(model.hasOpenInProcessSession, "iOS \(system)")
-            XCTAssertTrue(model.runnerPaused, "iOS \(system): Poki stays standing by")
+            XCTAssertTrue(model.runnerPaused, "iOS \(system): Ishoki stays standing by")
 
             await lookForTheNextTask()
             XCTAssertTrue(session.isOpen && model.hasOpenInProcessSession, "iOS \(system): the next task opens automation again")
@@ -1480,7 +1480,7 @@ final class InProcessPasscodeTests: XCTestCase {
         await waitFor("target app reactivated after Live Activity tap") {
             stateLock.withLock { activated.contains("com.apple.Preferences") }
         }
-        XCTAssertTrue(session.isOpen, "bringing Poki forward between chat steps must keep the automation session open")
+        XCTAssertTrue(session.isOpen, "bringing Ishoki forward between chat steps must keep the automation session open")
         XCTAssertTrue(model.hasOpenInProcessSession)
         XCTAssertFalse(model.runnerPaused)
         XCTAssertEqual(session.closes, 0)
@@ -1493,7 +1493,7 @@ final class InProcessPasscodeTests: XCTestCase {
         await openSessionForATask()
         model.wentToBackground()
         model.becameActive()
-        await waitFor("opening Poki with no active task closes an idle session at once") {
+        await waitFor("opening Ishoki with no active task closes an idle session at once") {
             !self.session.isOpen && self.model.runnerPaused
         }
 
@@ -1835,12 +1835,12 @@ final class InProcessPasscodeTests: XCTestCase {
         let other = InProcessSession.failed(code: "session_failed", detail: "open_poki_first")
         let failure = TalkState.failed("runner: \(other.agentState.describe)")
         await withLocalization("zh-Hans") {
-            XCTAssertEqual(blocked.word, "请先打开 Poki")
-            XCTAssertEqual(blocked.reason, "开机后需要在 Poki 前台发起一次操作并按系统提示允许")
+            XCTAssertEqual(blocked.word, "请先打开 Ishoki")
+            XCTAssertEqual(blocked.reason, "开机后需要在 Ishoki 前台发起一次操作并按系统提示允许")
             let notices = NoticeQueue()
             var opened = false
             notices.postVoiceFailure(blocked, openPoki: { opened = true }, retry: { XCTFail("Must not restart voice") })
-            XCTAssertEqual(notices.current?.actionTitle, "打开 Poki")
+            XCTAssertEqual(notices.current?.actionTitle, "打开 Ishoki")
             if let notice = notices.current { notices.act(notice.id) }
             XCTAssertTrue(opened)
 
@@ -1880,9 +1880,9 @@ final class InProcessPasscodeTests: XCTestCase {
             await prepareWithoutPhoneTask()
             model.wakeRunner()
             if opens {
-                await waitFor("allowance \(when): the open runs with Poki in the background") { self.session.isOpen && self.model.hasOpenInProcessSession }
+                await waitFor("allowance \(when): the open runs with Ishoki in the background") { self.session.isOpen && self.model.hasOpenInProcessSession }
             } else {
-                await waitFor("allowance \(when): the open waits for Poki in front") { self.model.host.currentRunner.describe.contains("open_poki_first") }
+                await waitFor("allowance \(when): the open waits for Ishoki in front") { self.model.host.currentRunner.describe.contains("open_poki_first") }
                 XCTAssertFalse(session.isOpen, when)
             }
         }
@@ -1904,7 +1904,7 @@ final class InProcessPasscodeTests: XCTestCase {
         model.wentToBackground()
         await prepareWithoutPhoneTask()
         model.wakeRunner()
-        await waitFor("the relaunched Poki opens with Poki in the background") { self.session.isOpen && self.model.hasOpenInProcessSession }
+        await waitFor("the relaunched Ishoki opens with Ishoki in the background") { self.session.isOpen && self.model.hasOpenInProcessSession }
     }
 
     /// A talk that ends (End, the Action Button again, or silence) with nothing under way closes the
@@ -1972,7 +1972,7 @@ final class InProcessPasscodeTests: XCTestCase {
         model.stopFromOutside(AppModel.liveActivityStop)
         XCTAssertFalse(model.voice.isOn, "the talk stops at once")
         await waitFor("the steps stop and automation closes") { self.model.runnerPaused && !self.session.isOpen }
-        XCTAssertTrue(model.sessionOn, "Poki stays on")
+        XCTAssertTrue(model.sessionOn, "Ishoki stays on")
 
         await lookForTheNextTask()
         XCTAssertTrue(session.isOpen, "the next agent's look opens automation from the background")
@@ -2022,7 +2022,7 @@ final class InProcessPasscodeTests: XCTestCase {
 
     private func standByWhenIdle() async {
         model.checkIdle(now: Date().addingTimeInterval(Double(model.idleStopSeconds) + 60))
-        await waitFor("Poki stood by") { self.model.runnerPaused && !self.model.hasOpenInProcessSession && self.model.lastInProcessClose != nil }
+        await waitFor("Ishoki stood by") { self.model.runnerPaused && !self.model.hasOpenInProcessSession && self.model.lastInProcessClose != nil }
     }
 
     /// On iOS 18 to 26 a session that ends asks for the passcode again at the next task: standing by
@@ -2095,7 +2095,7 @@ final class InProcessPasscodeTests: XCTestCase {
         session.answer(nil)
         await waitFor("the delayed open answered") { self.session.prepares == 1 }
         await waitFor("the delayed automation session was closed") { !self.session.isOpen }
-        XCTAssertTrue(model.sessionOn, "Stopping the task should leave Poki on")
+        XCTAssertTrue(model.sessionOn, "Stopping the task should leave Ishoki on")
     }
 
     #if targetEnvironment(simulator)
@@ -2421,7 +2421,7 @@ final class FrontendSubtractionTests: XCTestCase {
         XCTAssertEqual(PowerTile(model: model, running: false), .pause)
         model.pauseRunner()
         XCTAssertEqual(PowerTile(model: model, running: false), .resume)
-        XCTAssertTrue(model.sessionOn, "Pause stands by; it does not turn Poki off")
+        XCTAssertTrue(model.sessionOn, "Pause stands by; it does not turn Ishoki off")
     }
 
     /// ESP-340: the bear sleeps and the Hands switch reads "Paused" only after the owner's own pause.
@@ -2513,7 +2513,7 @@ final class FrontendSubtractionTests: XCTestCase {
         let hint = SetupIssueHint.homeLine(model: ending)
         XCTAssertEqual(hint?.target, .updates)
         let warning = ExpiryWarning(expiry: ending.signer.expiry)?.message ?? "no warning"
-        XCTAssertEqual(hint?.message, "Poki’s signing ends soon\n" + warning)
+        XCTAssertEqual(hint?.message, "Ishoki’s signing ends soon\n" + warning)
         XCTAssertEqual(SetupIssueHint.home(model: ending), hint, "the drawer's reminder")
 
         UserDefaults.standard.set(3.0, forKey: "pokiSigningDays")
@@ -2562,7 +2562,7 @@ final class FrontendSubtractionTests: XCTestCase {
         let done = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in ["failed", "running"].contains(model.runner.state) }, object: nil)
         await fulfillment(of: [done], timeout: 5)
 
-        let fix = "Poki can't reach this iPhone. Check in this order: Setup › Loopback (your proxy app or LocalDevVPN is connected, with 10.7.0.1 set), then Setup › Pairing (pair again with the loopback on), then Developer Mode in Settings → Privacy & Security."
+        let fix = "Ishoki can't reach this iPhone. Check in this order: Setup › Loopback (your proxy app or LocalDevVPN is connected, with 10.7.0.1 set), then Setup › Pairing (pair again with the loopback on), then Developer Mode in Settings → Privacy & Security."
         model.runnerChanged(RunnerStatus(state: "failed", detail: "tunnel closed", fix: fix, code: "unreachable"))
 
         let hint = SetupIssueHint.runnerIssue(model: model)

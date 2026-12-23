@@ -216,7 +216,7 @@ final class MacPairingSettingsTests: XCTestCase {
     func testGeneratedInfoPlistDeclaresPokiCliBonjourAndRetainsExistingServices() throws {
         let services = try XCTUnwrap(
             Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String],
-            "Built Poki Info.plist must declare NSBonjourServices"
+            "Built Ishoki Info.plist must declare NSBonjourServices"
         )
         let required = [
             "_remotepairing-pairable-host._tcp",
@@ -650,7 +650,7 @@ final class MacPairingSettingsTests: XCTestCase {
                 "Credentials Expired",
                 "6 ready",
                 "Mac rejected the access credentials (token revoked or expired). Scan a QR code to pair again.",
-                "Local Network access is off for Poki. Turn on Local Network in Settings to find and connect to your Mac."
+                "Local Network access is off for Ishoki. Turn on Local Network in Settings to find and connect to your Mac."
             ),
             (
                 "zh-Hans",
@@ -659,7 +659,7 @@ final class MacPairingSettingsTests: XCTestCase {
                 "凭证已失效",
                 "6个就绪",
                 "Mac已拒绝访问凭证（令牌已撤销或过期）。请重新扫描二维码完成配对。",
-                "Poki的本地网络权限已关闭。请在系统设置中开启“本地网络”权限，以发现并连接Mac。"
+                "Ishoki的本地网络权限已关闭。请在系统设置中开启“本地网络”权限，以发现并连接Mac。"
             ),
             (
                 "zh-Hant",
@@ -668,7 +668,7 @@ final class MacPairingSettingsTests: XCTestCase {
                 "憑證已失效",
                 "6個就緒",
                 "Mac已拒絕存取憑證（權杖已撤銷或過期）。請重新掃描行動條碼完成配對。",
-                "Poki的區域網路權限已關閉。請在系統設定中開啟「區域網路」權限，以尋找並連接Mac。"
+                "Ishoki的區域網路權限已關閉。請在系統設定中開啟「區域網路」權限，以尋找並連接Mac。"
             ),
         ]
 

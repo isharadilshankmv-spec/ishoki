@@ -1,0 +1,343 @@
+# Ishoki on the iOS Simulator, with Xcode 26 on the macOS 26 runner. Started by hand only
+# (workflow_dispatch); nothing here runs on a push.
+#
+#   engine  PokiCore's own tests, then the in-process automation code on a new simulator: read the
+#           screen, tap, type and read back; open, switch and end apps; close, refuse and reopen.
+#   app     The app the IPA build makes, built for the simulator: it must stay up, every screen is
+#           opened in light and in dark for a picture, a scripted model drives the real agent loop
+#           through a task and a hand-over, and the app's unit tests run.
+#
+# The pictures, the logs and the test results are kept as artifacts for 5 days.
+name: Ishoki check (simulator)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The same type-checker limits as the IPA build: Xcode 26 needs them for the largest view bodies.
+  SOLVER: "-Xfrontend -solver-expression-time-threshold=1800 -Xfrontend -solver-scope-threshold=16000000 -Xfrontend -solver-trail-threshold=1000000000 -Xfrontend -solver-memory-threshold=3221225472"
+
+jobs:
+  engine:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode 26
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcrun swift --version
+      - name: PokiCore tests
+        timeout-minutes: 40
+        run: |
+          set +e
+          set -o pipefail
+          mkdir -p out
+          swift test --package-path native/ios/PokiCore 2>&1 | tee out/pokicore-tests.log | grep -E "error: -\[|failed \(|Executed [0-9]+ tests|error:"
+          echo "passed: $(grep -c "passed (" out/pokicore-tests.log)   failed: $(grep -c "failed (" out/pokicore-tests.log)"
+          if grep -q -E "with [1-9][0-9]* failures|error: fatalError|unexpected signal" out/pokicore-tests.log; then exit 1; fi
+          grep -q -E "Executed [0-9]+ tests, with 0 failures" out/pokicore-tests.log
+      - name: Field check (read, tap, type, read back)
+        if: always()
+        run: POKI_CHECK_OUT=out/field native/ios-app/scripts/inprocess-sim/check.sh
+      - name: Apps check (open, switch, end)
+        if: always()
+        run: POKI_CHECK_OUT=out/apps native/ios-app/scripts/inprocess-sim/check.sh --apps
+      - name: Idle cycle check (close, refuse, reopen)
+        if: always()
+        run: POKI_CHECK_OUT=out/cycle native/ios-app/scripts/inprocess-sim/check.sh --cycle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-check
+          path: out/
+          retention-days: 5
+          if-no-files-found: ignore
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the newest Xcode 26
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -version -sdk iphonesimulator SDKVersion
+          said="$(xcrun metal --version 2>&1 || true)"
+          case "$said" in
+            *"missing Metal Toolchain"*|*"unable to find utility"*) xcodebuild -downloadComponent MetalToolchain ;;
+          esac
+      - id: rust
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/launcher/target
+          key: launcher-sim-x26-${{ runner.arch }}-${{ hashFiles('native/launcher/src/**', 'native/launcher/Cargo.*', 'native/launcher/fetch-idevice.sh', 'native/patches/**') }}
+      - id: voice
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/codex-voice/aarch64-apple-ios-sim/target/aarch64-apple-ios-sim/release/libpoki_codex_voice.a
+            build/codex-voice/aarch64-apple-ios-sim/target/aarch64-apple-ios-sim/release/libpoki_codex_voice.a.sha256
+          key: codex-voice-sim-x26-${{ runner.arch }}-${{ hashFiles('native/codex-voice/build.sh', 'native/codex-voice/Cargo.toml', 'native/codex-voice/src/**', 'native/codex-voice/poki_codex_voice.h') }}
+      - name: PokiLauncher (Rust static library for the simulator)
+        if: steps.rust.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          native/launcher/fetch-idevice.sh
+          rustup update stable --no-self-update && rustup default stable
+          rustup target add aarch64-apple-ios-sim
+          cargo build --release --locked --target aarch64-apple-ios-sim --manifest-path native/launcher/Cargo.toml
+          ls -la native/launcher/target/aarch64-apple-ios-sim/release/libpoki_launcher.a
+      - if: steps.rust.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/launcher/target
+          key: ${{ steps.rust.outputs.cache-primary-key }}
+      - name: Codex Voice (Rust static library for the simulator)
+        if: steps.voice.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-ios-sim
+          # The source download sometimes times out on the runner: clear a half-unpacked copy and try again.
+          for attempt in 1 2 3 4; do
+            if native/codex-voice/build.sh build aarch64-apple-ios-sim; then exit 0; fi
+            for dir in build/codex-voice/aarch64-apple-ios-sim/*/; do
+              case "$dir" in */target/) continue ;; esac
+              [ -f "$dir.poki-prepared" ] || rm -rf "$dir"
+            done
+            echo "Attempt $attempt failed; trying again in 30 seconds"
+            sleep 30
+          done
+          exit 1
+      - if: steps.voice.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/codex-voice/aarch64-apple-ios-sim/target/aarch64-apple-ios-sim/release/libpoki_codex_voice.a
+            build/codex-voice/aarch64-apple-ios-sim/target/aarch64-apple-ios-sim/release/libpoki_codex_voice.a.sha256
+          key: ${{ steps.voice.outputs.cache-primary-key }}
+      - name: Assets and project
+        run: |
+          set -euo pipefail
+          sh native/ios-app/scripts/check-history-boundary.sh native/ios-app/Poki/History
+          native/ios-app/scripts/make-assets.sh
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec native/ios-app/project-external.yml
+
+      - id: build
+        name: Build for the simulator (Debug)
+        run: |
+          set +e
+          set -uo pipefail
+          mkdir -p build out/simulator shots
+          xcodebuild build \
+            -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            POKI_SOLVER_FLAGS="$SOLVER" \
+            -IDEBuildingContinueBuildingAfterErrors=YES > build/sim.log 2>&1
+          status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)|\*\* " build/sim.log | sort -u | head -150
+          if [ "$status" != 0 ]; then
+            echo "---- last lines of the build log ----"
+            tail -60 build/sim.log
+            exit "$status"
+          fi
+          test -d build/sim/Build/Products/Debug-iphonesimulator/Poki.app
+
+      # The app launches, stays up for a minute, and every screen is opened in light and dark.
+      - id: tour
+        name: Stay up, then a picture of every screen
+        run: |
+          set +e
+          set -uo pipefail
+          APP=build/sim/Build/Products/Debug-iphonesimulator/Poki.app
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"]=="iOS"];print(r[-1]["identifier"])')
+          TYPE=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys;d=[x for x in json.load(sys.stdin)["devicetypes"] if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]];print(d[-1]["identifier"])')
+          echo "simulator: $TYPE on $RUNTIME"
+          UDID=$(xcrun simctl create ishoki-check "$TYPE" "$RUNTIME")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
+          echo "BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$APP/Info.plist"
+          alive() {
+            # Listed to a file first: grep -q in a pipe would end launchctl with SIGPIPE under pipefail.
+            xcrun simctl spawn "$UDID" launchctl list > out/simulator/launchctl.txt 2>&1 || true
+            grep -q "$BUNDLE" out/simulator/launchctl.txt
+          }
+          crashed=0
+          xcrun simctl launch "$UDID" "$BUNDLE"
+          for t in $(seq 60); do
+            sleep 1
+            alive || { echo "::error::The app is gone after $t s"; crashed=1; break; }
+          done
+          xcrun simctl io "$UDID" screenshot shots/first-launch.png > /dev/null || true
+          if [ "$crashed" = 1 ]; then
+            xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "Poki"' --style compact 2>/dev/null | tail -80 || true
+          else
+            echo "The app ran on the simulator for 60 s"
+          fi
+          shot() {
+            # shot NAME LOOK ARGUMENTS...: one launch, one picture.
+            local name="$1" look="$2"; shift 2
+            xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
+            xcrun simctl launch "$UDID" "$BUNDLE" "$@" > /dev/null
+            sleep 5
+            xcrun simctl io "$UDID" screenshot "shots/$name-$look.png" > /dev/null || true
+            alive || { echo "::error::The app died on the $name screen ($look)"; crashed=1; }
+          }
+          for look in light dark; do
+            xcrun simctl ui "$UDID" appearance "$look"
+            for screen in home welcome whatsNew details connection setup approvals autoUnlock agents webControl model memory composer appearance updates about debug activity; do
+              shot "$screen" "$look" -pokiScreen "$screen"
+            done
+            shot home-sample "$look" -pokiScreen home -pokiSample YES
+            shot chat "$look" -pokiScreen chat -pokiChat working
+            shot session "$look" -pokiScreen session -pokiSample YES
+            shot activity-approval "$look" -pokiScreen activity -pokiActivityState approval
+          done
+          xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
+          ls shots | wc -l
+          # No crash anywhere on the way: any crash report of the app fails this step.
+          if ls ~/Library/Logs/DiagnosticReports/Poki* > /dev/null 2>&1; then
+            for f in $(ls -t ~/Library/Logs/DiagnosticReports/Poki* | head -3); do echo "== $f"; head -90 "$f"; cp "$f" out/simulator/ || true; done
+            crashed=1
+          fi
+          [ "$crashed" = 0 ]
+
+      # The app's own agent end to end, inside the app: a scripted OpenAI-compatible model on the Mac is
+      # the chat's custom endpoint; the owner's task runs through the real loop (plan, open Settings,
+      # look, finish), the session is saved, then an outside agent's ask_poki hands over a second task.
+      - id: chat
+        name: The agent loop with a scripted model
+        if: always() && steps.build.outcome == 'success' && env.UDID != ''
+        run: |
+          set +e
+          set -uo pipefail
+          rm -f ~/Library/Logs/DiagnosticReports/Poki-*.ips
+          python3 native/ios-app/scripts/mock-model.py --port 8765 --log build/model-requests.jsonl &
+          MOCK=$!
+          X="$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer"
+          export SIMCTL_CHILD_POKI_SIMULATOR_DEVELOPER_DIR="$X"
+          export SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$X/Library/Frameworks:$X/Library/PrivateFrameworks"
+          export SIMCTL_CHILD_DYLD_LIBRARY_PATH="$X/usr/lib"
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl spawn "$UDID" log stream --style compact --predicate 'process == "Poki" AND (eventMessage BEGINSWITH "PokiInProcess" OR eventMessage CONTAINS "[chat]")' > build/agent-chat.log 2>&1 &
+          LOGPID=$!
+          xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
+          xcrun simctl launch "$UDID" "$BUNDLE" -pokiInProcess chat -pokiProbeModelURL http://127.0.0.1:8765/v1
+          DOCS="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents"
+          for i in $(seq 1 72); do
+            [ -s "$DOCS/inprocess-probe.json" ] && break
+            if ls ~/Library/Logs/DiagnosticReports/Poki-*.ips >/dev/null 2>&1; then echo "::error::The app crashed"; break; fi
+            sleep 5
+          done
+          xcrun simctl io "$UDID" screenshot shots/agent-chat-end.png > /dev/null || true
+          kill $LOGPID 2>/dev/null || true
+          cp "$DOCS/inprocess-probe.json" build/ 2>/dev/null || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Poki-*.ips 2>/dev/null | head -1); do head -120 "$f"; cp "$f" build/ || true; done
+          # The Sessions list with the two sessions, as the owner would open it.
+          xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
+          xcrun simctl launch "$UDID" "$BUNDLE" > /dev/null
+          sleep 5
+          xcrun simctl io "$UDID" screenshot shots/sessions-after-chat.png > /dev/null || true
+          xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
+          kill $MOCK 2>/dev/null || true
+          echo "--- model requests"; cat build/model-requests.jsonl || true
+          echo "--- probe"; cat build/inprocess-probe.json || true
+          echo
+          python3 - <<'PY'
+          import json, sys
+          probe = json.load(open("build/inprocess-probe.json"))
+          steps = {e.get("step"): e for e in probe}
+          requests = [json.loads(l) for l in open("build/model-requests.jsonl")]
+          failures = []
+          def need(ok, what):
+              print(("ok   " if ok else "FAIL ") + what)
+              if not ok: failures.append(what)
+          need(steps.get("prepare", {}).get("ok") is True, "in-process automation ready")
+          chat = steps.get("chat", {})
+          names = [c["name"] for c in chat.get("calls", [])]
+          need(not chat.get("running", True), "the chat's task ended")
+          need(names[:4] == ["report_plan", "do", "look", "finish_task"], f"the loop ran the scripted calls ({names})")
+          need(all(c["ok"] for c in chat.get("calls", [])), "every tool call succeeded")
+          need(any("Settings is open" in r for r in chat.get("replies", [])), "the app answered in the chat")
+          need(not chat.get("problems"), f"no problem notes ({chat.get('problems')})")
+          need(steps.get("chat_saved", {}).get("saved") is True, "the chat was saved as a session")
+          need(any(r["pictures"] > 0 for r in requests), "a screenshot reached the model")
+          need(any("look" in r["tools"] and "finish_task" in r["tools"] for r in requests), "the model saw the app's tools")
+          handoff = steps.get("ask_poki", {})
+          need(handoff.get("error") is False and "Settings is open" in handoff.get("text", ""), "ask_poki returned the app's result")
+          need(steps.get("handoff_saved", {}).get("count", 0) >= 1, "the hand-over was saved as a session")
+          sys.exit(1 if failures else 0)
+          PY
+
+      # The app's own logic against a fake launcher, inside the app on the simulator.
+      - id: tests
+        name: App unit tests
+        if: always() && steps.build.outcome == 'success' && env.UDID != ''
+        timeout-minutes: 75
+        run: |
+          set +e
+          set -uo pipefail
+          xcodebuild test -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/sim \
+            -only-testing:PokiTests CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            POKI_SOLVER_FLAGS="$SOLVER" \
+            -IDEBuildingContinueBuildingAfterErrors=YES > build/tests.log 2>&1
+          status=$?
+          echo "passed: $(grep -c -E "^Test Case .* passed" build/tests.log)   failed: $(grep -c -E "^Test Case .* failed" build/tests.log)"
+          grep -E "^Test Case .* failed|error: -\[|: error:|Executed [0-9]+ tests|TEST (SUCCEEDED|FAILED)|\*\* " build/tests.log | sort -u | head -400
+          grep -q "TEST SUCCEEDED" build/tests.log && [ "$status" = 0 ]
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Ishoki on the simulator ($(git rev-parse --short HEAD))"
+            echo
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| Build | ${{ steps.build.outcome }} |"
+            echo "| Stay up and pictures | ${{ steps.tour.outcome }} |"
+            echo "| Agent loop | ${{ steps.chat.outcome }} |"
+            echo "| Unit tests | ${{ steps.tests.outcome }} |"
+            echo
+            echo "Pictures taken: $(ls shots 2>/dev/null | wc -l | tr -d ' ')"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: shots/
+          retention-days: 5
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-check-logs
+          path: |
+            build/sim.log
+            build/tests.log
+            build/inprocess-probe.json
+            build/model-requests.jsonl
+            build/agent-chat.log
+            build/*.ips
+            out/simulator/
+          retention-days: 5
+          if-no-files-found: ignore

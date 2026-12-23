@@ -117,10 +117,10 @@ final class ModelSessionMetadataTests: XCTestCase {
 
     func testRequestIdentityUsesTheRealPokiProductName() {
         let identity = PiLoop.clientIdentity(version: "0.4.0")
-        XCTAssertEqual(formatUserAgent(identity: identity), "Poki/0.4.0")
+        XCTAssertEqual(formatUserAgent(identity: identity), "Ishoki/0.4.0")
         XCTAssertEqual(identity.attribution,
-                       .value(ClientAttribution(name: "Poki", url: "https://github.com/JosssphZhou/poki")))
-        XCTAssertEqual(formatUserAgent(identity: PiLoop.clientIdentity(version: " ")), "Poki/dev")
+                       .value(ClientAttribution(name: "Ishoki", url: "https://example.com/ishoki")))
+        XCTAssertEqual(formatUserAgent(identity: PiLoop.clientIdentity(version: " ")), "Ishoki/dev")
     }
 
     /// A strict OpenAI-compatible Responses gateway rejects unknown JSON fields.
@@ -216,7 +216,7 @@ final class ModelSessionMetadataTests: XCTestCase {
             XCTAssertNil(headers[i * 2]["x-opencode-session"])
             XCTAssertEqual(headers[i * 2 + 1]["x-opencode-session"], session)
         }
-        print(String(format: "Poki routing metadata step benchmark: n=%d paired, baseline median %.2f ms, with OpenCode header median %.2f ms, delta %.2f ms (loopback, no physical iPhone)",
+        print(String(format: "Ishoki routing metadata step benchmark: n=%d paired, baseline median %.2f ms, with OpenCode header median %.2f ms, delta %.2f ms (loopback, no physical iPhone)",
                      samples, median(without), median(withHeader), median(withHeader) - median(without)))
     }
 

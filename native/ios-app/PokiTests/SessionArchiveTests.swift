@@ -320,7 +320,7 @@ final class SessionArchiveTests: XCTestCase {
         SensesUse.shared.agentAsks = false
         let off = saved.modelContext
         XCTAssertFalse(off.contains("RAW_HISTORY_CANARY"))
-        XCTAssertFalse(off.contains("SUMMARY_CANARY"), "a summary is withheld once the owner stops Poki asking")
+        XCTAssertFalse(off.contains("SUMMARY_CANARY"), "a summary is withheld once the owner stops Ishoki asking")
         XCTAssertTrue(off.contains("Current app: Safari"))
     }
 

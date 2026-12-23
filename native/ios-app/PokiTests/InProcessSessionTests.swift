@@ -31,7 +31,7 @@ final class InProcessSessionTests: XCTestCase {
         let state = host.runnerState()
 
         guard case .starting = state else { return XCTFail("the agent reads \(state.describe)") }
-        XCTAssertEqual(tries.count, 1, "the call asks Poki to open the session again")
+        XCTAssertEqual(tries.count, 1, "the call asks Ishoki to open the session again")
         let noRetry = AppCoreHost()
         noRetry.update(runner: InProcessSession.failed(code: "session_timeout", detail: "").agentState)
         guard case .failed(let detail, let fix) = noRetry.runnerState() else { return XCTFail("without a retry the failure is answered as it is") }
@@ -50,7 +50,7 @@ final class InProcessSessionTests: XCTestCase {
         let state = host.runnerState()
 
         guard case .starting = state else { return XCTFail("the agent reads \(state.describe)") }
-        XCTAssertEqual(tries.count, 1, "the call asks Poki to open the session")
+        XCTAssertEqual(tries.count, 1, "the call asks Ishoki to open the session")
     }
 }
 

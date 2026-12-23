@@ -533,7 +533,7 @@ final class FastVoiceTranscriberTests: XCTestCase {
         let context = try XCTUnwrap(config["context"] as? [String: Any])
         XCTAssertEqual(
             context["terms"] as? [String],
-            ["Poki", "小红书", "微信", "大众点评", "文件传输助手", "计算器", "相册", "照片", "ChatGPT"]
+            ["Ishoki", "小红书", "微信", "大众点评", "文件传输助手", "计算器", "相册", "照片", "ChatGPT"]
         )
 
         try await waitUntilCondition { transport.sentBinaries.reduce(0) { $0 + $1.count } >= buffered.count }
