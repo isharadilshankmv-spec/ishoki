@@ -584,7 +584,7 @@ public final class SkillStore: @unchecked Sendable {
     /// Who the Memory page writes as.
     public static let owner = "owner"
     /// The names that are not an agent's: the owner, a file the owner imported or restored, and Dream.
-    static func isReserved(_ name: String) -> Bool { [owner, "import", "restore", "dream"].contains(name.lowercased()) }
+    static func isReserved(_ name: String) -> Bool { [owner, "import", "restore", "dream", "ishoki", "poki"].contains(name.lowercased()) }
 
     private let lock = NSLock()
     private var file = MemoryFile()
@@ -1002,9 +1002,9 @@ public final class SkillStore: @unchecked Sendable {
     public func importData(_ data: Data, by: String) throws -> String {
         var incoming: MemoryFile
         do { incoming = try Self.decoder.decode(MemoryFile.self, from: data) }
-        catch { throw ImportError("not a Poki agent backup: \(error)") }
-        guard incoming.schema.hasPrefix("poki.agent-backup/") else { throw ImportError("not a Poki agent backup (schema \(incoming.schema))") }
-        guard Self.supportedSchemas.contains(incoming.schema) else { throw ImportError("a backup of a newer Poki (\(incoming.schema)); update Poki to import it") }
+        catch { throw ImportError("not an Ishoki agent backup: \(error)") }
+        guard incoming.schema.hasPrefix("poki.agent-backup/") else { throw ImportError("not an Ishoki agent backup (schema \(incoming.schema))") }
+        guard Self.supportedSchemas.contains(incoming.schema) else { throw ImportError("a backup of a newer Ishoki (\(incoming.schema)); update Ishoki to import it") }
         incoming.regroupLegacySkills()
         var added = 0, replaced = 0, kept = 0, notes = 0
         // An agent's import brings what it says, but not the owner's say: nothing comes locked, and
@@ -1390,7 +1390,7 @@ extension Computer {
         if config.decider() == nil, let i = routine.steps.firstIndex(where: { step in
             step.target?.isDescribed == true || (step.branches ?? []).contains { $0.steps.contains { $0.target?.isDescribed == true } }
         }) {
-            throw ActionFailure(message: "path: step \(i + 1) describes its target with find, which needs a fast decision model picked in Poki's settings (Models, Fast Decisions); name the target by the text it shows, or send the step after a look; nothing was sent", delivery: .notSent)
+            throw ActionFailure(message: "path: step \(i + 1) describes its target with find, which needs a fast decision model picked in Ishoki's settings (Models, Fast Decisions); name the target by the text it shows, or send the step after a look; nothing was sent", delivery: .notSent)
         }
         return try await replay(routine, params: [:], store: nil, until: until)
     }
@@ -1795,7 +1795,7 @@ extension Computer {
 
         /// No input goes into Poki, where the approval card and the approval settings are: a step that
         /// would send it there stops the run, as a do sending it there is refused.
-        let inPoki = "Poki is in front, and \(CoreConfig.ownAppRefusal). Leave Poki first ({button: \"home\"} or {launch: \"bundle id\"})"
+        let inPoki = "Ishoki is in front, and \(CoreConfig.ownAppRefusal). Leave Ishoki first ({button: \"home\"} or {launch: \"bundle id\"})"
 
         var previous: String?
         /// What may be closed when it is in the way: what the step remembers, then what the path allows.
@@ -2467,7 +2467,7 @@ extension PokiCore {
             "text": ["type": "string"], "data": ["type": "string"],
             "expect": ["type": "array", "items": ["type": "string"]], "read": ["type": "array", "items": ["type": "string"]],
             "steps": ["type": "string"],
-            "optional": ["type": "boolean", "description": "In Poki chat, true for an automatic save the owner did not request."],
+            "optional": ["type": "boolean", "description": "In Ishoki chat, true for an automatic save the owner did not request."],
         ], "required": ["action"], "additionalProperties": false],
     ]
 
@@ -2479,9 +2479,9 @@ extension PokiCore {
         let name = args["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // A client's own name never passes for the owner, an import or Dream: those are the app's own.
         let named = session.flatMap { clientNames.value[$0] }.flatMap { $0.isEmpty || SkillStore.isReserved($0) ? nil : $0 }
-        let by = session == nil ? "Poki" : named ?? "an MCP client"
+        let by = session == nil ? "Ishoki" : named ?? "an MCP client"
         func fail(_ text: String) -> ToolResult { ToolResult(text: "skills \(action): \(text)", jpeg: nil, isError: true) }
-        let locked = "is locked by the owner: only they change or forget it, on Poki's Memory page"
+        let locked = "is locked by the owner: only they change or forget it, on Ishoki's Memory page"
         switch action {
         case "list":
             let skills = store.usableSkills, notes = store.notes

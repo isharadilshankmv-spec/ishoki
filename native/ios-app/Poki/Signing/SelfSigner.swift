@@ -55,7 +55,7 @@ final class SelfSigner {
         let profile_expires_at: Int64
         let prepared_at: Int64
         var expires: Date { Date(timeIntervalSince1970: TimeInterval(profile_expires_at)) }
-        var title: String { kind == "update" ? "Poki \(version) (\(build))" : "Refreshed Poki \(version) (\(build))" }
+        var title: String { kind == "update" ? "Ishoki \(version) (\(build))" : "Refreshed Ishoki \(version) (\(build))" }
     }
 
     struct Release: Decodable, Equatable {
@@ -197,8 +197,9 @@ final class SelfSigner {
     var daysLeft: Double? { expiry.map { $0.timeIntervalSinceNow / 86_400 } }
     /// The build Install would put on: an update when one is ready, else a refresh.
     var next: Prepared? { ready["update"] ?? ready["refresh"] }
-    /// There is a newer Poki than the installed one.
-    var updateAvailable: Bool { latest.map(isNewer) ?? false }
+    /// Ishoki is the owner's own build, installed by them: it never offers or downloads the Poki
+    /// project's releases, which would replace it. Renewing the installed copy's signature still works.
+    var updateAvailable: Bool { false }
     /// A newer Poki is out, but no signed copy of it is ready to install yet. Compared by
     /// version and build, not tag: the rolling releases (app-prealpha-latest, ios-prealpha-latest)
     /// keep one tag for every build, so a copy prepared from an earlier build has the same tag.
@@ -485,7 +486,7 @@ final class SelfSigner {
         let task = Task { () -> Bool in
             do {
                 var found = Self.screenshotRelease(installedVersion: installedVersion, installedBuild: installedBuild)
-                if found == nil { found = try await self.decode(Release.self, ["op": "check_update"]) }
+                // No look-up of the Poki project's releases (see `updateAvailable`).
                 guard let rel = found else { return false }
                 if rel != latest { log.add("signing", "newest build: \(rel.version) (\(rel.build))") }
                 latest = rel
@@ -598,7 +599,7 @@ final class SelfSigner {
         steppedAside = false
         installFraction = nil
         // Keep the upload alive until installation_proxy has accepted the package.
-        installBackground = UIApplication.shared.beginBackgroundTask(withName: "Poki update")
+        installBackground = UIApplication.shared.beginBackgroundTask(withName: "Ishoki update")
         let watch = Task { @MainActor [weak self] in
             var last: (fraction: Double, since: Date)?
             while !Task.isCancelled, let self, self.working != nil {
@@ -714,7 +715,7 @@ final class SelfSigner {
     /// Ask before ending the process. The install step can announce itself before upload finishes.
     private func stepAside() {
         guard !steppedAside else { return }
-        log.add("signing", "the install's last step: telling the owner Poki will close to finish")
+        log.add("signing", "the install's last step: telling the owner Ishoki will close to finish")
         steppedAside = true
         working = AppLocalization.text(LocalizedStringResource("Finishing the update: Poki will close to finish it"))
         finishNotice = true
@@ -766,7 +767,7 @@ final class SelfSigner {
         finishNotice = false
         fraction = nil
         working = installMessage
-        log.add("signing", "old process still running: showing instructions to reopen Poki")
+        log.add("signing", "old process still running: showing instructions to reopen Ishoki")
     }
 
     private func show(_ progress: [String: Any]) {

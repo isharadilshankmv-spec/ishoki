@@ -1,7 +1,7 @@
 # The launch screen's pictures
 
-The launch screen is the home page's light with "Poki" over it and the bear looking up from the bottom
-edge. iOS draws it from `LaunchScreen.storyboard` before Poki runs, so the storyboard can hold only
+The launch screen is the home page's ground with "Ishoki" over it and the character looking up from the
+bottom edge. iOS draws it from `LaunchScreen.storyboard` before Poki runs, so the storyboard can hold only
 pictures: no mesh gradient, no Allo and no shadow. When Poki's first frame is up, `LaunchCurtain`
 lays the same storyboard over it and lets it go: the bear sinks, the word fades, and the picture of the
 light fades into the light itself.
@@ -9,7 +9,7 @@ light fades into the light itself.
 | File | What | Made by |
 | --- | --- | --- |
 | `LaunchBackdrop.png`, `LaunchBackdropDark.png` | The home page's light at rest, in light and in dark, 402 by 874 points at one pixel a point | `scripts/make-launch-backdrop.sh`, which has a Debug build draw `HomeBackdrop` itself |
-| `LaunchBear.png` | The bear cut out of the app icon, on a clear ground | The design's own cut-out |
+| `LaunchBear.png` | Ishoki's character, on a clear ground (the file keeps its old name) | `scripts/make-ishoki-art.swift` |
 | `LaunchScreen.storyboard` | The launch screen's template | By hand; `make-assets.sh` writes `Poki/LaunchScreen.storyboard` from it |
 
 ## Layers, so the worst case is still the right ground
@@ -40,6 +40,5 @@ at all, "a bad launch image until it is updated", and launches on black. Sign a 
 
 ## License
 
-`LaunchBear.png` is the Poki bear, Poki's own character and its main brand asset. It is not covered by the AGPL-3.0-only license that applies to Poki's code. You can build and run Poki with it unchanged; any other use, including new versions of the bear made from it, needs written permission. See [BRAND.md](../../../../BRAND.md).
-
-Copyright (c) 2026 Joseph Zhou (周瑟夫). All rights reserved, to the extent the law protects these works.
+`LaunchBear.png` is this fork's own artwork, drawn by `scripts/make-ishoki-art.swift`. It is not the
+Poki bear and is not made from it (see [BRAND.md](../../../../BRAND.md)).

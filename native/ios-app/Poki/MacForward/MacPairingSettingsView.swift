@@ -924,7 +924,7 @@ struct MacPairingManualView: View {
                             MacNearbyRow(mac: mac) {
                                 Image(systemName: selected ? MacSettingsSymbols.selected : MacSettingsSymbols.unselected)
                                     .font(.alloRounded(.title3))
-                                    .foregroundStyle(selected ? Tint.blue : Color(.tertiaryLabel))
+                                    .foregroundStyle(selected ? Tint.blueText : Color(.tertiaryLabel))
                                     .accessibilityHidden(true)
                             }
                             .contentShape(.rect)

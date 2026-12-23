@@ -99,7 +99,7 @@ final class HistoryCapture: ObservableObject {
     nonisolated static var agentQueryAllowed: Bool { agentQueryRevision != nil }
     nonisolated static var agentQueryUnavailableMessage: String {
         guard isEnabled else { return PokiCore.screenHistoryOffMessage }
-        return "Screen History is locked or temporarily unavailable. Unlock it in Poki before querying."
+        return "Screen History is locked or temporarily unavailable. Unlock it in Ishoki before querying."
     }
 
     /// HistoryLock owns authentication; publish its decision to the synchronous agent gate.
@@ -381,7 +381,7 @@ final class HistoryCapture: ObservableObject {
 
     /// Poki's own screens are never kept, whatever the lists say.
     nonisolated static func isPoki(_ app: String) -> Bool {
-        app.caseInsensitiveCompare(Bundle.main.bundleIdentifier ?? "nz.zheha.poki") == .orderedSame || app.caseInsensitiveCompare("Poki") == .orderedSame
+        app.caseInsensitiveCompare(Bundle.main.bundleIdentifier ?? "nz.zheha.poki") == .orderedSame || app.caseInsensitiveCompare("Ishoki") == .orderedSame || app.caseInsensitiveCompare("Poki") == .orderedSame
     }
 
     private func save(_ value: Any?, _ key: String) {
@@ -532,7 +532,7 @@ final class HistoryCapture: ObservableObject {
                 // While something else keeps Poki running (Poki is on), the run does not live on
                 // this background time: only the task is given back, and reading goes on.
                 if let self, self.run == me, self.isAlways, HistoryCollector.shared.staysUp(model) {
-                    AppLog.shared.add("history", "background time given back; Poki stays up and reading goes on")
+                    AppLog.shared.add("history", "background time given back; Ishoki stays up and reading goes on")
                     if self.background != .invalid {
                         UIApplication.shared.endBackgroundTask(self.background)
                         self.background = .invalid

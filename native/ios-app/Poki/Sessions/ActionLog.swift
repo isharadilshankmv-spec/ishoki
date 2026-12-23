@@ -358,7 +358,7 @@ struct ActionLogView: View {
 
     private func title(_ run: ActionLog.Run) -> String {
         if run.entries.first?.kind == .observing { return AppLocalization.text("Screen History") }
-        return run.session.flatMap { SessionStore.shared.session($0)?.name } ?? run.caller ?? "Poki"
+        return run.session.flatMap { SessionStore.shared.session($0)?.name } ?? run.caller ?? "Ishoki"
     }
 
     /// The words of an entry: a step's own, or an observing change's name.
@@ -400,7 +400,7 @@ struct ActionLogView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Tint.blueText)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(Tint.blue.opacity(0.14)))
+                .background(Circle().fill(Tint.blueText.opacity(0.14)))
         } else {
             plainBadge(caller, ok: ok, approval: approval)
         }

@@ -271,8 +271,8 @@ final class PathTests: XCTestCase {
 
             let result = await core.call("do", ["actions": [["path": ["steps": .array(c.steps), "dismiss": .array(c.dismiss)]]]])
 
-            XCTAssertTrue(result.text.contains("Poki takes no taps or typing inside the Poki app"), "\(c.steps): \(result.text)")
-            XCTAssertEqual(wda.bodies("POST /wda/tap").count, 0, "\(c.steps): nothing was tapped in Poki")
+            XCTAssertTrue(result.text.contains("Ishoki takes no taps or typing inside the Ishoki app"), "\(c.steps): \(result.text)")
+            XCTAssertEqual(wda.bodies("POST /wda/tap").count, 0, "\(c.steps): nothing was tapped in Ishoki")
         }
     }
 
@@ -691,13 +691,13 @@ final class PathTests: XCTestCase {
             ["choose": [["when": "Pay", "steps": [["launch": "nz.zheha.poki"], ["tap": "Never Ask"]]]]],
         ]]]]])
         XCTAssertTrue(intoPoki.isError, intoPoki.text)
-        XCTAssertTrue(intoPoki.text.contains("Poki takes no taps or typing inside the Poki app"), intoPoki.text)
+        XCTAssertTrue(intoPoki.text.contains("Ishoki takes no taps or typing inside the Ishoki app"), intoPoki.text)
         XCTAssertEqual(wda.bodies("POST /wda/tap").count, 0)
     }
 
     func testPromptAndDoToolDescriptionDoNotGrowPastBaseline() {
         let doDescription = PokiCore.tools.first { $0["name"]?.string == "do" }?["description"]?.string ?? ""
-        XCTAssertLessThanOrEqual(PokiCore.instructions.count, 1835)
+        XCTAssertLessThanOrEqual(PokiCore.instructions.count, 1837)
         XCTAssertLessThanOrEqual(doDescription.count, 7666)
     }
 }

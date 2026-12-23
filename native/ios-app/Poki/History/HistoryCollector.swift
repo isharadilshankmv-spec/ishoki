@@ -69,18 +69,18 @@ final class HistoryCollector {
                 }
             }.store(in: &watching)
         }
-        model.background.onWake = { [weak self] in self?.evaluate("iOS woke Poki") }
+        model.background.onWake = { [weak self] in self?.evaluate("iOS woke Ishoki") }
         model.loopback.onNetworkChange = { [weak self] in self?.networkChanged() }
         // The shared shortcut's way in, whether or not Screen History is on.
         HistoryReconnect.shared.listen(true, model: model)
-        evaluate("Poki came to the front")
+        evaluate("Ishoki came to the front")
     }
 
     /// The owner's Stop in Testing Options: the run ends and stays ended until Poki is opened again.
     func ownerStop() {
         ownerStopped = true
         HistoryCapture.shared.stop()
-        AppLog.shared.add("history", "collector: stopped by the owner until Poki is opened again")
+        AppLog.shared.add("history", "collector: stopped by the owner until Ishoki is opened again")
     }
 
     /// How long the tunnel is tried fast after a change of network, and after the shortcut asked.
@@ -341,7 +341,7 @@ final class HistoryCollector {
         let why: String? =
             !capture.enabled ? "Screen History is off"
             : ownerStopped ? "the owner stopped it"
-            : !staysUp(model) ? "nothing keeps Poki running in the background until it is opened once"
+            : !staysUp(model) ? "nothing keeps Ishoki running in the background until it is opened once"
             : Date().timeIntervalSince(startedAt) < Self.pause ? "a run started a moment ago"
             : nil
         if let why {

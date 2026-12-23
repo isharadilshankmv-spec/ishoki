@@ -200,7 +200,7 @@ enum VoiceDirect {
         """ : ""
     }
 
-    private static let phoneToolGuidance = " Works even if the iPhone is locked; Poki checks the owner's Automatic Unlock setting before acting."
+    private static let phoneToolGuidance = " Works even if the iPhone is locked; Ishoki checks the owner's Automatic Unlock setting before acting."
 
     private static let empty: [String: Any] = ["type": "object", "properties": [String: Any](), "additionalProperties": false]
     static let delegatePhoneTask = "delegate_phone_task"
@@ -309,7 +309,7 @@ enum VoiceDirect {
                 "type": "function",
                 "name": delegatePhoneTask,
                 "behavior": "NON_BLOCKING",
-                "description": "Delegate a \(targetScope) screen-reading or control task to Poki's reasoning backend. Pass the user's complete goal and any constraints (such as do not send yet). Never call raw phone tools yourself.",
+                "description": "Delegate a \(targetScope) screen-reading or control task to Ishoki's reasoning backend. Pass the user's complete goal and any constraints (such as do not send yet). Never call raw phone tools yourself.",
                 "parameters": [
                     "type": "object",
                     "properties": [

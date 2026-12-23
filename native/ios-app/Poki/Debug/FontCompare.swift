@@ -59,12 +59,12 @@ struct FontCompare: View {
                 }
                 .settingsHeader()
             } footer: {
-                Text(verbatim: "Poki footer 脚注").settingsFooter()
+                Text(verbatim: "Ishoki footer 脚注").settingsFooter()
             }
             // As the app draws it, under the root font.
             .font(.allo(.body))
             Section {
-                Text(verbatim: "Poki").font(Prominent.font(size: 28, relativeTo: .title, .bold))
+                Text(verbatim: "Ishoki").font(Prominent.font(size: 28, relativeTo: .title, .bold))
                 Text(verbatim: "Good evening. 晚上好").font(Prominent.font(size: 28, relativeTo: .title, .bold))
             } header: {
                 Group {

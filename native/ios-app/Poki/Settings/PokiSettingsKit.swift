@@ -313,7 +313,7 @@ struct SettingsCardSurface: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: selected == nil ? 20 : 18, style: .continuous)
         let active = selected == true
         let border = selected == nil ? Color.primary.opacity(scheme == .dark ? 0.09 : 0.05) : Color(.separator).opacity(0.5)
-        let fill = scheme == .dark ? Color(hex: 0x1A1E28).opacity(0.88) : Color.white.opacity(0.94)
+        let fill = scheme == .dark ? Color(hex: 0x1E1E1E).opacity(0.88) : Color.white.opacity(0.94)
         content
             .clipShape(shape)
             .background {

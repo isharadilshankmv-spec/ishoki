@@ -13,13 +13,14 @@ import UniformTypeIdentifiers
 /// too heavy before it (Nov 21), and ExtraBold in 0x3A3C41 read as a grey label (Nov 20). The font file
 /// passed in must be this weight.
 enum Word {
-  static let text = "Poki"
-  static let colour: UInt32 = 0x1C1D21
+  static let text = "Ishoki"
+  static let colour: UInt32 = 0x0B0B0B
   /// The same word for Dark Mode: the welcome's hello draws it over the dark home page (LaunchArt.on),
   /// where the light appearance's ink all but disappears.
-  static let darkColour: UInt32 = 0xF2F4F7
+  static let darkColour: UInt32 = 0xF5F5F5
   static let weight = "Bold"
-  static let size: CGFloat = 60
+  /// 42 points: "Ishoki" at 60 is wider than the 132 points the launch screen holds the word to.
+  static let size: CGFloat = 42
   static let lineHeight: CGFloat = 64
   /// Letter spacing in ems: -0.03 (1.8 points at 60), up from the design's -0.045 so the heavier
   /// letters do not crowd.
@@ -33,7 +34,7 @@ enum Word {
 /// thrown up from it (the design's drop shadow: 22 % of 0x073AA2, 8 points up, 30 points of blur).
 enum Bear {
   static let width: CGFloat = 418
-  static let shadowColour: UInt32 = 0x073AA2
+  static let shadowColour: UInt32 = 0x000000
   static let shadowAlpha: CGFloat = 0x38 / 255
   static let shadowRise: CGFloat = 8
   static let shadowBlur: CGFloat = 30

@@ -250,7 +250,7 @@ final class FastVoiceSafetyGuardTests: XCTestCase {
             host.state.value = .automationReady(revision: 1)
             wda.set("GET /wda/activeAppInfo") { _ in (200, ["value": ["bundleId": "nz.zheha.poki"]]) }
             let look = await core.fastVoiceTool("look", arguments: #"{"picture":false}"#)
-            XCTAssertTrue(look.text.contains("Poki is in front"), look.text)
+            XCTAssertTrue(look.text.contains("Ishoki is in front"), look.text)
             let prior = wda.sent.count
             let blocked = await core.fastVoiceTool("do", arguments: #"{"actions":[{"tap":[120,160]}],"stream_continue":true}"#)
             XCTAssertTrue(blocked.isError && blocked.text.contains(CoreConfig.ownAppRefusal), blocked.text)

@@ -62,7 +62,7 @@ struct MacForwardFileReceiver: Sendable {
             if image {
                 let access = await requestPhotoAccess()
                 guard access == .authorized || access == .limited else {
-                    return Self.failure("Allow Poki to add photos in Settings, then fetch the image again.")
+                    return Self.failure("Allow Ishoki to add photos in Settings, then fetch the image again.")
                 }
                 try await savePhoto(staged)
                 path = "Photos/Recently Saved"

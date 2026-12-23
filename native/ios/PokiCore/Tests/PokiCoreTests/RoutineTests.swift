@@ -377,7 +377,7 @@ final class RoutineTests: XCTestCase {
               "runs": 2,
               "ok": 2,
               "failuresInARow": 0,
-              "savedBy": "Poki",
+              "savedBy": "Ishoki",
               "created": "2026-11-01T00:00:00Z",
               "updated": "2026-11-01T00:00:00Z"
             },
@@ -399,7 +399,7 @@ final class RoutineTests: XCTestCase {
               "runs": 1,
               "ok": 1,
               "failuresInARow": 0,
-              "savedBy": "Poki",
+              "savedBy": "Ishoki",
               "created": "2026-11-01T00:00:00Z",
               "updated": "2026-11-01T00:00:00Z"
             },
@@ -413,7 +413,7 @@ final class RoutineTests: XCTestCase {
               "runs": 1,
               "ok": 1,
               "failuresInARow": 0,
-              "savedBy": "Poki",
+              "savedBy": "Ishoki",
               "created": "2026-11-01T00:00:00Z",
               "updated": "2026-11-01T00:00:00Z"
             }
@@ -497,13 +497,13 @@ final class RoutineTests: XCTestCase {
     {
       "notes" : [
         { "at" : "2026-11-10T08:00:00Z", "by" : "owner", "id" : "a1b2c3d4", "text" : "Mom is the contact Mama" },
-        { "at" : "2026-11-12T09:30:00Z", "by" : "Poki", "id" : "b2c3d4e5", "text" : "Coffee is an iced Americano, light ice" }
+        { "at" : "2026-11-12T09:30:00Z", "by" : "Ishoki", "id" : "b2c3d4e5", "text" : "Coffee is an iced Americano, light ice" }
       ],
       "routines" : [
         {
           "created" : "2026-11-11T10:00:00Z", "description" : "read the iOS version in Settings", "expect" : [ "About" ],
           "failuresInARow" : 0, "lastMs" : 6000, "name" : "iOS version", "ok" : 2, "params" : { }, "read" : [ "iOS Version" ],
-          "runs" : 2, "savedBy" : "Poki", "updated" : "2026-11-11T10:00:00Z",
+          "runs" : 2, "savedBy" : "Ishoki", "updated" : "2026-11-11T10:00:00Z",
           "steps" : [ { "action" : { "tap" : "@" }, "app" : "com.apple.Preferences",
                         "target" : { "label" : "General", "type" : "Button", "x" : 195, "y" : 122 } } ]
         }
@@ -678,7 +678,7 @@ final class RoutineTests: XCTestCase {
               ],
               "params": {"topic": "coffee"}, "expect": ["Results"], "read": ["Title"],
               "runs": 9, "ok": 7, "failuresInARow": 1, "lastMs": 420,
-              "savedBy": "Poki", "locked": \(oldLocked),
+              "savedBy": "Ishoki", "locked": \(oldLocked),
               "created": "2026-11-01T00:00:00Z", "updated": "2026-11-02T00:00:00Z"
             }
             """

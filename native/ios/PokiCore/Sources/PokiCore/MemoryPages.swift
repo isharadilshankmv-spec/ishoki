@@ -216,7 +216,7 @@ extension SkillStore {
         if let app {
             let skills = usableSkills.filter { $0.app?.caseInsensitiveCompare(app) == .orderedSame }
             if !skills.isEmpty {
-                out.append("how Poki does things here (skills; fill a skill's blanks from the page above):")
+                out.append("how Ishoki does things here (skills; fill a skill's blanks from the page above):")
                 out += skills.map { "- \($0.briefLine)" }
             }
         }

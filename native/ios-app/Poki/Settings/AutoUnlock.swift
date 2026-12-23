@@ -12,11 +12,18 @@ final class AutoUnlock {
     private static let enabledKey = "deviceUnlock.enabled"
     private static let retryKey = "deviceUnlock.needsPasscode"
     private static let deletionFailedKey = "deviceUnlock.deletionFailed"
+    private static let agentsKey = "deviceUnlock.forAgents"
 
     private(set) var enabled = UserDefaults.standard.bool(forKey: AutoUnlock.enabledKey)
     private(set) var needsPasscode = UserDefaults.standard.bool(forKey: AutoUnlock.retryKey)
     private(set) var deletionFailed = UserDefaults.standard.bool(forKey: AutoUnlock.deletionFailedKey) {
         didSet { UserDefaults.standard.set(deletionFailed, forKey: Self.deletionFailedKey) }
+    }
+    /// The owner's choice, off until they turn it on: the computers and connectors they allowed, and
+    /// tasks handed over from their relay page, unlock the iPhone as the tasks they start themselves do.
+    /// The passcode stays where it is, in this iPhone's keychain; no agent ever receives it.
+    var forAgents = UserDefaults.standard.bool(forKey: AutoUnlock.agentsKey) {
+        didSet { UserDefaults.standard.set(forAgents, forKey: Self.agentsKey) }
     }
     @ObservationIgnored private var attempt: OSAllocatedUnfairLock<Bool>?
     @ObservationIgnored private var configurationVersion: UInt64 = 0
@@ -52,6 +59,8 @@ final class AutoUnlock {
         }
         configurationVersion &+= 1
         enabled = false
+        // Turning Automatic Unlock on again later does not bring the agents' part back by itself.
+        forAgents = false
         UserDefaults.standard.removeObject(forKey: Self.enabledKey)
         deletionFailed = false
         resetAttempt()

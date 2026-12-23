@@ -1,6 +1,8 @@
 #!/bin/bash
 # Makes the asset catalogs from docs/images/poki-app-icon.png (macOS, needs swift): the app icon (a finished
 # full-bleed 1024 image; iOS applies its own corner mask) and the round Bear image for the app and the Live Activity.
+# Ishoki's pictures (the icon, the character in Poki/Bear and Poki/ActivityBears, the launch pictures) are
+# drawn by scripts/make-ishoki-art.swift and checked in; this script only puts them in the catalogs.
 # They are generated, not checked in, so the source images in docs/images stay the only copies. The icon is the
 # same picture in light and dark: it is listed again for the dark appearance, because iOS makes its own darker
 # version of an icon that has no dark entry. Run before xcodegen.
@@ -14,7 +16,8 @@ meta='{"info":{"version":1,"author":"poki"}}'
 catalog() { rm -rf "$1"; mkdir -p "$1"; echo "$meta" > "$1/Contents.json"; }
 bear() {
   mkdir -p "$1/Bear.imageset"
-  swift "$COMPOSE" "$ICON" "$1/Bear.imageset/bear@3x.png" 360 1.0
+  # The character on its own square, whose marks all stay inside a round frame (the icon's stars do not).
+  swift "$COMPOSE" "$HERE/Poki/Bear/PokiBear-ready.png" "$1/Bear.imageset/bear@3x.png" 360 1.0
   echo '{"images":[{"filename":"bear@3x.png","idiom":"universal","scale":"3x"}],"info":{"version":1,"author":"poki"}}' > "$1/Bear.imageset/Contents.json"
 }
 
@@ -24,7 +27,8 @@ mkdir -p "$APP/AppIcon.appiconset"
 cp "$ICON" "$APP/AppIcon.appiconset/icon-1024.png"
 echo '{"images":[{"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"},{"appearances":[{"appearance":"luminosity","value":"dark"}],"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"version":1,"author":"poki"}}' > "$APP/AppIcon.appiconset/Contents.json"
 mkdir -p "$APP/AccentColor.colorset"
-echo '{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x20","green":"0x84","blue":"0xFD","alpha":"1.000"}}}],"info":{"version":1,"author":"poki"}}' > "$APP/AccentColor.colorset/Contents.json"
+# The companion app's link blue, lighter in Dark Mode.
+echo '{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x0C","green":"0x64","blue":"0xC1","alpha":"1.000"}}},{"appearances":[{"appearance":"luminosity","value":"dark"}],"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x45","green":"0x9F","blue":"0xFE","alpha":"1.000"}}}],"info":{"version":1,"author":"poki"}}' > "$APP/AccentColor.colorset/Contents.json"
 bear "$APP"
 # The app icon as a picture for the app's own pages (the conversations' header), small: 64 points at 3x.
 mkdir -p "$APP/PokiIcon.imageset"
@@ -108,8 +112,8 @@ mkdir -p "$LAUNCH_IMAGES"
 cp "$LAUNCH/LaunchBackdrop.png" "$LAUNCH_IMAGES/LaunchBackdrop.png"
 swift "$HERE/scripts/make-launch-art.swift" "$HERE/Shared/Fonts/AlloRounded-Bold.ttf" "$LAUNCH/LaunchBear.png" \
   "$LAUNCH_IMAGES/LaunchWordmark@3x.png" "$LAUNCH_IMAGES/LaunchBear@2x.png" "$LAUNCH_IMAGES/LaunchWordmarkDark@3x.png"
-LAUNCH_GROUND='"red":"0xF5","green":"0xF7","blue":"0xFA"'
-LAUNCH_GROUND_DARK='"red":"0x05","green":"0x07","blue":"0x0D"'
+LAUNCH_GROUND='"red":"0xFC","green":"0xFC","blue":"0xFC"'
+LAUNCH_GROUND_DARK='"red":"0x14","green":"0x14","blue":"0x14"'
 LAUNCH_VERSION="$(cat "$LAUNCH/LaunchBackdrop.png" "$LAUNCH/LaunchBackdropDark.png" "$LAUNCH_IMAGES/LaunchWordmark@3x.png" \
   "$LAUNCH_IMAGES/LaunchWordmarkDark@3x.png" <(echo "$LAUNCH_GROUND $LAUNCH_GROUND_DARK") | shasum | cut -c1-10)"
 dark='"appearances":[{"appearance":"luminosity","value":"dark"}],'

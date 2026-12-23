@@ -192,7 +192,7 @@ struct PokiDetailsView: View {
                     .settingsHeader()
                 } footer: {
                     Group {
-                        Text(verbatim: "Poki \(model.signer.installedVersion) (\(model.signer.installedBuild))")
+                        Text(verbatim: "Ishoki \(model.signer.installedVersion) (\(model.signer.installedBuild))")
                             .monospacedDigit()
                             .frame(maxWidth: .infinity)
                             .padding(.top, 12)
@@ -608,7 +608,7 @@ private struct ConversationsSettingsView: View {
         switch author {
         case .you: return Text("You", tableName: "ConversationSearch")
         case .task: return Text("Task", tableName: "ConversationSearch")
-        case .poki: return Text(verbatim: "Poki")
+        case .poki: return Text(verbatim: "Ishoki")
         case .browser: return Text("Browser", tableName: "ConversationSearch")
         case .agent(let name): return Text(verbatim: name)
         }
@@ -724,7 +724,7 @@ private struct PokiNameRow: View {
             .overlay(Circle().strokeBorder(Tint.ring, lineWidth: 1))
             .padding(.vertical, SettingsRowMetrics.iconLineInset)
             .accessibilityHidden(true)
-            Text(verbatim: "Poki").font(.allo(.body, .semibold)).foregroundStyle(Color(.label))
+            Text(verbatim: "Ishoki").font(.allo(.body, .semibold)).foregroundStyle(Color(.label))
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 6) {
                 Circle().fill(mood.dot).frame(width: 7, height: 7).accessibilityHidden(true)

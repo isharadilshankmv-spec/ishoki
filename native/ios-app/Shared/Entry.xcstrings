@@ -35,16 +35,22 @@
     },
     "Save text from Shortcuts or recognize a screenshot on this iPhone. Poki does not keep the image." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save text from Shortcuts or recognize a screenshot on this iPhone. Ishoki does not keep the image."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "保存快捷指令传来的文字，或在这台 iPhone 上识别截屏文字。Poki 不保存图片。"
+            "value" : "保存快捷指令传来的文字，或在这台 iPhone 上识别截屏文字。Ishoki 不保存图片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "儲存捷徑傳來的文字，或在這部 iPhone 上辨識截圖文字。Poki 不儲存圖片。"
+            "value" : "儲存捷徑傳來的文字，或在這部 iPhone 上辨識截圖文字。Ishoki 不儲存圖片。"
           }
         }
       }
@@ -243,192 +249,264 @@
     },
     "Start or end a voice conversation with Poki." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start or end a voice conversation with Ishoki."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开始或结束与 Poki 的语音对话。"
+            "value" : "开始或结束与 Ishoki 的语音对话。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開始或結束與 Poki 的語音對話。"
+            "value" : "開始或結束與 Ishoki 的語音對話。"
           }
         }
       }
     },
     "Poki couldn’t start the task. The chat says why." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki couldn’t start the task. The chat says why."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 没能开始这个任务，原因在聊天里。"
+            "value" : "Ishoki 没能开始这个任务，原因在聊天里。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 沒能開始這個任務，原因在聊天裡。"
+            "value" : "Ishoki 沒能開始這個任務，原因在聊天裡。"
           }
         }
       }
     },
     "Poki is still busy, so this task didn’t start. Here is what Poki is doing." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki is still busy, so this task didn’t start. Here is what Ishoki is doing."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 还在忙，这个任务没有开始。这里是 Poki 正在做的事。"
+            "value" : "Ishoki 还在忙，这个任务没有开始。这里是 Ishoki 正在做的事。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 還在忙，這個任務沒有開始。這裡是 Poki 正在做的事。"
+            "value" : "Ishoki 還在忙，這個任務沒有開始。這裡是 Ishoki 正在做的事。"
           }
         }
       }
     },
     "Poki is busy. Wait for the current task to finish and try again." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki is busy. Wait for the current task to finish and try again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 正在忙，请等当前任务结束后再试。"
+            "value" : "Ishoki 正在忙，请等当前任务结束后再试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 正在忙，請等目前的任務結束後再試。"
+            "value" : "Ishoki 正在忙，請等目前的任務結束後再試。"
           }
         }
       }
     },
     "Choose a model in Poki’s settings, then return to Split View and try again." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a model in Ishoki’s settings, then return to Split View and try again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先在 Poki 的设置里选择模型，再回到分屏重试。"
+            "value" : "请先在 Ishoki 的设置里选择模型，再回到分屏重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先在 Poki 的設定裡選擇模型，再回到分割顯示重試。"
+            "value" : "請先在 Ishoki 的設定裡選擇模型，再回到分割顯示重試。"
           }
         }
       }
     },
     "Poki started the task. Turn Poki on so it can act on the phone." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki started the task. Turn Ishoki on so it can act on the phone."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 已开始这个任务。开启 Poki 后它才能操作手机。"
+            "value" : "Ishoki 已开始这个任务。开启 Ishoki 后它才能操作手机。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 已開始這個任務。開啟 Poki 後它才能操作手機。"
+            "value" : "Ishoki 已開始這個任務。開啟 Ishoki 後它才能操作手機。"
           }
         }
       }
     },
     "Gives Poki a task to do on this iPhone. Poki is an assistant that uses the apps on this iPhone the way you would, tapping and typing for you, and tells you when it is done." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gives Ishoki a task to do on this iPhone. Ishoki is an assistant that uses the apps on this iPhone the way you would, tapping and typing for you, and tells you when it is done."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "让 Poki 在这台 iPhone 上做一件事。Poki 是一个助手，会像你一样使用这台 iPhone 上的 App，替你点按和输入，做完后告诉你。"
+            "value" : "让 Ishoki 在这台 iPhone 上做一件事。Ishoki 是一个助手，会像你一样使用这台 iPhone 上的 App，替你点按和输入，做完后告诉你。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "讓 Poki 在這台 iPhone 上做一件事。Poki 是一個助理，會像你一樣使用這台 iPhone 上的 App，替你點按和輸入，做完後告訴你。"
+            "value" : "讓 Ishoki 在這台 iPhone 上做一件事。Ishoki 是一個助理，會像你一樣使用這台 iPhone 上的 App，替你點按和輸入，做完後告訴你。"
           }
         }
       }
     },
     "What Poki should do, in your own words, with every detail you gave, such as the app to use, names, times and amounts." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Ishoki should do, in your own words, with every detail you gave, such as the app to use, names, times and amounts."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 要做什么，用你自己的话说，带上你给出的每个细节，比如要用的 App、名字、时间和金额。"
+            "value" : "Ishoki 要做什么，用你自己的话说，带上你给出的每个细节，比如要用的 App、名字、时间和金额。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 要做什麼，用你自己的話說，帶上你給出的每個細節，比如要用的 App、名字、時間和金額。"
+            "value" : "Ishoki 要做什麼，用你自己的話說，帶上你給出的每個細節，比如要用的 App、名字、時間和金額。"
           }
         }
       }
     },
     "Off unless you ask for Split View. When on, Poki works in the two apps open side by side." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off unless you ask for Split View. When on, Ishoki works in the two apps open side by side."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "除非你要求分屏，否则保持关闭。打开时，Poki 在并排打开的两个 App 里工作。"
+            "value" : "除非你要求分屏，否则保持关闭。打开时，Ishoki 在并排打开的两个 App 里工作。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "除非你要求分割畫面，否則保持關閉。打開時，Poki 在並排打開的兩個 App 裡工作。"
+            "value" : "除非你要求分割畫面，否則保持關閉。打開時，Ishoki 在並排打開的兩個 App 裡工作。"
           }
         }
       }
     },
     "Poki wasn’t ready. Try again in a moment." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki wasn’t ready. Try again in a moment."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 还没准备好，请稍后再试。"
+            "value" : "Ishoki 还没准备好，请稍后再试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 還沒準備好，請稍後再試。"
+            "value" : "Ishoki 還沒準備好，請稍後再試。"
           }
         }
       }
     },
     "Press and hold to talk. Press and hold again to end the conversation. You can also add Poki Voice to Control Center or the Lock Screen. To type a task, choose Send Task." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press and hold to talk. Press and hold again to end the conversation. You can also add Ishoki Voice to Control Center or the Lock Screen. To type a task, choose Send Task."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按住操作按钮开始对话，再次按住即可结束。也可以将「Poki语音」添加到控制中心或锁定屏幕。要输入文字任务，请选「发送任务」。"
+            "value" : "按住操作按钮开始对话，再次按住即可结束。也可以将「Ishoki语音」添加到控制中心或锁定屏幕。要输入文字任务，请选「发送任务」。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按住動作按鈕開始對話，再次按住即可結束。也可以將「Poki語音」加入控制中心或鎖定畫面。要輸入文字任務，請選「傳送任務」。"
+            "value" : "按住動作按鈕開始對話，再次按住即可結束。也可以將「Ishoki語音」加入控制中心或鎖定畫面。要輸入文字任務，請選「傳送任務」。"
           }
         }
       }
     },
     "Send ${task} to Poki" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send ${task} to Ishoki"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "把 ${task} 发给 Poki"
+            "value" : "把 ${task} 发给 Ishoki"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "把 ${task} 發給 Poki"
+            "value" : "把 ${task} 發給 Ishoki"
           }
         }
       }
@@ -451,16 +529,22 @@
     },
     "Turn on Poki with on-device automation, then open the two apps in Split View and run the shortcut again." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Ishoki with on-device automation, then open the two apps in Split View and run the shortcut again."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "先打开 Poki 并启用本机自动化，再将两个 App 摆成分屏，然后重新运行快捷指令。"
+            "value" : "先打开 Ishoki 并启用本机自动化，再将两个 App 摆成分屏，然后重新运行快捷指令。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "先開啟 Poki 並啟用裝置上的自動化，再以分割顯示開啟兩個 App，然後重新執行捷徑。"
+            "value" : "先開啟 Ishoki 並啟用裝置上的自動化，再以分割顯示開啟兩個 App，然後重新執行捷徑。"
           }
         }
       }
@@ -483,32 +567,44 @@
     },
     "Send Task to Poki" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Task to Ishoki"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "给 Poki 发任务"
+            "value" : "给 Ishoki 发任务"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "給 Poki 發任務"
+            "value" : "給 Ishoki 發任務"
           }
         }
       }
     },
     "Settings › Action Button › Shortcut › Poki Voice" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings › Action Button › Shortcut › Ishoki Voice"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "设置 › 操作按钮 › 快捷指令 › Poki语音"
+            "value" : "设置 › 操作按钮 › 快捷指令 › Ishoki语音"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "設定 › 動作按鈕 › 捷徑 › Poki語音"
+            "value" : "設定 › 動作按鈕 › 捷徑 › Ishoki語音"
           }
         }
       }
@@ -547,48 +643,66 @@
     },
     "What should Poki do?" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What should Ishoki do?"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要 Poki 做什么？"
+            "value" : "要 Ishoki 做什么？"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要 Poki 做什麼？"
+            "value" : "要 Ishoki 做什麼？"
           }
         }
       }
     },
     "Poki Voice" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki Voice"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki语音"
+            "value" : "Ishoki语音"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki語音"
+            "value" : "Ishoki語音"
           }
         }
       }
     },
     "Talk with Poki in the current app. Poki opens if needed. Run again to end the talk or send unconfirmed speech as text if the connection failed." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talk with Ishoki in the current app. Ishoki opens if needed. Run again to end the talk or send unconfirmed speech as text if the connection failed."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在当前 App 与 Poki 对话，必要时会打开 Poki。再次运行可结束对话。如果连接失败，再次运行会将未确认的语音转成文字发送。"
+            "value" : "在当前 App 与 Ishoki 对话，必要时会打开 Ishoki。再次运行可结束对话。如果连接失败，再次运行会将未确认的语音转成文字发送。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在目前的 App 與 Poki 對話，必要時會打開 Poki。再次執行可結束對話。如果連線失敗，再次執行會將未確認的語音轉成文字傳送。"
+            "value" : "在目前的 App 與 Ishoki 對話，必要時會打開 Ishoki。再次執行可結束對話。如果連線失敗，再次執行會將未確認的語音轉成文字傳送。"
           }
         }
       }
@@ -611,48 +725,66 @@
     },
     "Finish setting up Poki first." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish setting up Ishoki first."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先完成 Poki 的设置。"
+            "value" : "请先完成 Ishoki 的设置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先完成 Poki 的設定。"
+            "value" : "請先完成 Ishoki 的設定。"
           }
         }
       }
     },
     "Set up Poki’s voice first." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up Ishoki’s voice first."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先设置 Poki 的语音。"
+            "value" : "请先设置 Ishoki 的语音。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先設定 Poki 的語音。"
+            "value" : "請先設定 Ishoki 的語音。"
           }
         }
       }
     },
     "Poki is doing a task. Here it is." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ishoki is doing a task. Here it is."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 正在做任务，这是它在做的事。"
+            "value" : "Ishoki 正在做任务，这是它在做的事。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 正在做任務，這是它在做的事。"
+            "value" : "Ishoki 正在做任務，這是它在做的事。"
           }
         }
       }
@@ -691,16 +823,22 @@
     },
     "Open Poki to allow on-device speech recognition for when voice can’t connect." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Ishoki to allow on-device speech recognition for when voice can’t connect."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 Poki 授权本机听写，以便语音接不通时把录音转成文字。"
+            "value" : "打开 Ishoki 授权本机听写，以便语音接不通时把录音转成文字。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開 Poki 授權本機聽寫，以便語音接不通時把錄音轉成文字。"
+            "value" : "打開 Ishoki 授權本機聽寫，以便語音接不通時把錄音轉成文字。"
           }
         }
       }
@@ -723,64 +861,88 @@
     },
     "Connection lost after Poki started working. Nothing was sent again. Check whether the rest of what you said went through." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection lost after Ishoki started working. Nothing was sent again. Check whether the rest of what you said went through."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 已开始处理后连接断开，未重复发送前半句。请确认后半句是否已收到。"
+            "value" : "Ishoki 已开始处理后连接断开，未重复发送前半句。请确认后半句是否已收到。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 已開始處理後連線中斷，未重複送出前半句。請確認後半句是否已收到。"
+            "value" : "Ishoki 已開始處理後連線中斷，未重複送出前半句。請確認後半句是否已收到。"
           }
         }
       }
     },
     "Connection lost after Poki started working. Only the unsent end will be sent as text. Check whether the earlier part was already handled." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection lost after Ishoki started working. Only the unsent end will be sent as text. Check whether the earlier part was already handled."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 已开始处理后连接断开，仅将确定未送出的尾段转成文字发送。请确认刚才那部分是否已执行，避免重复操作。"
+            "value" : "Ishoki 已开始处理后连接断开，仅将确定未送出的尾段转成文字发送。请确认刚才那部分是否已执行，避免重复操作。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 已開始處理後連線中斷，僅將確定未送出的尾段轉成文字送出。請確認剛才那部分是否已執行，避免重複操作。"
+            "value" : "Ishoki 已開始處理後連線中斷，僅將確定未送出的尾段轉成文字送出。請確認剛才那部分是否已執行，避免重複操作。"
           }
         }
       }
     },
     "Allow Poki to use the microphone first." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Ishoki to use the microphone first."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先允许 Poki 使用麦克风。"
+            "value" : "请先允许 Ishoki 使用麦克风。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先允許 Poki 使用麥克風。"
+            "value" : "請先允許 Ishoki 使用麥克風。"
           }
         }
       }
     },
     "Reconnect Poki" : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect Ishoki"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新连接 Poki"
+            "value" : "重新连接 Ishoki"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新連接 Poki"
+            "value" : "重新連接 Ishoki"
           }
         }
       }
@@ -790,19 +952,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Checks whether Poki can reconnect to this iPhone."
+            "value" : "Checks whether Ishoki can reconnect to this iPhone."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "检查 Poki 能否重新连接这台 iPhone。"
+            "value" : "检查 Ishoki 能否重新连接这台 iPhone。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "檢查 Poki 能否重新連接這部 iPhone。"
+            "value" : "檢查 Ishoki 能否重新連接這部 iPhone。"
           }
         }
       }

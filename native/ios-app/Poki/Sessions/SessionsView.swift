@@ -72,7 +72,7 @@ struct SessionsView: View {
             Image("PokiIcon").resizable().scaledToFit().frame(width: iconSide, height: iconSide)
                 .clipShape(RoundedRectangle(cornerRadius: iconSide * 0.225, style: .continuous))
                 .accessibilityHidden(true)
-            Text(verbatim: "Poki").font(Prominent.font(size: 28, relativeTo: .title, .bold)).foregroundStyle(Color(.label))
+            Text(verbatim: "Ishoki").font(Prominent.font(size: 28, relativeTo: .title, .bold)).foregroundStyle(Color(.label))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
         }
@@ -285,14 +285,14 @@ struct SessionsView: View {
                 id: "sample-1",
                 kind: .handoff,
                 client: "Claude Code",
-                title: "Claude → Poki",
+                title: "Claude → Ishoki",
                 started: now,
                 updated: now,
                 live: true,
                 outcome: nil,
                 entries: [ChatEntry(.poki(AppLocalization.text(LocalizedStringResource("Needs your OK: send “On my way” to Mom")))), ChatEntry(.note(.waiting))],
                 calls: [],
-                customName: "Claude → Poki"
+                customName: "Claude → Ishoki"
             ),
             SavedSession(
                 id: "sample-2",

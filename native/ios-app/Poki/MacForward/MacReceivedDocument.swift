@@ -57,12 +57,12 @@ enum MacReceivedDocument {
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
         guard var presenter = window?.rootViewController else {
-            return ("error: Bring Poki to the foreground, then open the share sheet again.", true, nil)
+            return ("error: Bring Ishoki to the foreground, then open the share sheet again.", true, nil)
         }
         while let next = presenter.presentedViewController { presenter = next }
         guard !(presenter is UIActivityViewController), !(presenter is UIAlertController),
               !presenter.isBeingDismissed, !presenter.isBeingPresented, presenter.viewIfLoaded?.window != nil else {
-            return ("error: Finish the current dialog in Poki, then open the share sheet again.", true, nil)
+            return ("error: Finish the current dialog in Ishoki, then open the share sheet again.", true, nil)
         }
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         if let anchor = sheet.popoverPresentationController {

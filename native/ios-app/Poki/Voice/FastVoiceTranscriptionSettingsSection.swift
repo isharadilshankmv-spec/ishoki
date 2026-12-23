@@ -198,7 +198,7 @@ private struct TranscriptionKeyRow: View {
                     .accessibilityIdentifier(soniox ? "voice.sonioxKey.field" : "voice.fast.bailian.keyField")
                 HStack(spacing: 8) {
                     Button("Save", action: save)
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Tint.blue)
                         .disabled(empty)
                         .accessibilityIdentifier(soniox ? "voice.sonioxKey.save" : "voice.fast.bailian.saveKey")
                     if editing {

@@ -33,7 +33,7 @@ pub(crate) fn secure_runner_environment(environment: &mut plist::Dictionary) {
 /// The runner's session started after the disk image mounted, so Developer Mode is on.
 pub const RUNNER_BLOCKED_FIX: &str = "Poki Runner did not start. In Settings → Developer, turn on UI Automation; in Settings → General → VPN & Device Management, trust the developer of Poki Runner.";
 
-pub const RUNNER_FIX: &str = "Install Poki Runner (poki-runner-unsigned.ipa) with the same signing tool and Apple ID as Poki, then trust its developer in Settings → General → VPN & Device Management.";
+pub const RUNNER_FIX: &str = "Install Poki Runner (poki-runner-unsigned.ipa) with the same signing tool and Apple ID as Ishoki, then trust its developer in Settings → General → VPN & Device Management.";
 
 /// The runner: the configured bundle, else the installed user app whose id names a WebDriverAgent
 /// runner (AltStore and Sideloadly rename bundles, for example by adding the team id).

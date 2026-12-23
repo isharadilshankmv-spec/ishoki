@@ -1093,7 +1093,7 @@ final class ChatModel {
     private func openSplitViewPair(_ pair: [String], session: String, token: Int) async -> PairCheck {
         guard await app.reserveSplitViewWorkspace(session: session), !Task.isCancelled else { return .unavailable }
         let currentTask = task
-        let background = UIApplication.shared.beginBackgroundTask(withName: "Open Poki Split View") { currentTask?.cancel() }
+        let background = UIApplication.shared.beginBackgroundTask(withName: "Open Ishoki Split View") { currentTask?.cancel() }
         defer { if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
         let expected = Set(pair)
         // Opening one member can restore an existing pair. Anchor a new workspace with the
@@ -1370,8 +1370,8 @@ final class ChatModel {
     /// task ended, and finish_task's summary and answer.
     func runDelegated(_ task: String) async -> (text: String, success: Bool?) {
         if let message = app.signer.installMessage { return (message, false) }
-        guard !Task.isCancelled else { return ("Poki's task was cancelled.", false) }
-        guard !running, ChatModel.delegatedBusy == nil else { return ("Poki is already running a task.", false) }
+        guard !Task.isCancelled else { return ("Ishoki's task was cancelled.", false) }
+        guard !running, ChatModel.delegatedBusy == nil else { return ("Ishoki is already running a task.", false) }
         ChatModel.delegatedBusy = requester ?? AppLocalization.text(LocalizedStringResource("an agent"))
         defer { ChatModel.delegatedBusy = nil }
         lastOutcome = nil
@@ -1387,19 +1387,21 @@ final class ChatModel {
                 }
             }
             if Task.isCancelled {
-                return ("Stopped. Poki's task was cancelled.", false)
+                await app.handedTaskEnded()
+                return ("Stopped. Ishoki's task was cancelled.", false)
             }
         }
+        await app.handedTaskEnded()
         let replies = entries.compactMap { entry -> String? in if case .poki(let text) = entry.kind { return text }; return nil }
         var lines: [String] = []
         if let taskResult {
             lines.append("result: \(taskResult.success ? "done" : "not done"): \(taskResult.summary)")
             if let answer = taskResult.answerLine { lines.append(answer) }
         }
-        if let last = replies.last { lines.append("Poki said: \(last)") }
+        if let last = replies.last { lines.append("Ishoki said: \(last)") }
         if case .failed(let why)? = lastOutcome { lines.append("error: \(why)") }
         if lastOutcome == nil, let tail = entries.last, case .note(.problem(let why)) = tail.kind { lines.append("error: \(why)") }
-        if lines.isEmpty { lines.append("Poki ended without an answer.") }
+        if lines.isEmpty { lines.append("Ishoki ended without an answer.") }
         return (lines.joined(separator: "\n"), taskResult?.success)
     }
 
@@ -1848,7 +1850,7 @@ final class ChatModel {
             }
             if call.name == "do", actions.isEmpty, args["finish"] as? Bool == true, args["app"] == nil {
                 let line = await app.finishEmptyDo(localSession: splitViewSession)
-                return PokiCore.ToolAnswer(text: line ?? "finish: Poki will return when the task ends.", jpeg: nil, isError: false)
+                return PokiCore.ToolAnswer(text: line ?? "finish: Ishoki will return when the task ends.", jpeg: nil, isError: false)
             }
             phoneStepUnderWay = true
             defer { phoneStepUnderWay = false }

@@ -402,7 +402,7 @@ private struct TaskCardSkillLine: View {
             text
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(Color(hex: 0x071738).opacity(0.86), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(Color(hex: 0x0B0B0B).opacity(0.86), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         } else {
             text
         }

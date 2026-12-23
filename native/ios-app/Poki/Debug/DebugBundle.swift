@@ -49,12 +49,12 @@ enum DebugBundle {
                         files: files)
     }
 
-    /// The bundle's name: Poki-Debug-<build>-<date>.zip.
+    /// The bundle's name: Ishoki-Debug-<build>-<date>.zip.
     static func fileName(build: String, at date: Date) -> String {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyyMMdd-HHmm"
-        return "Poki-Debug-\(build)-\(format.string(from: date)).zip"
+        return "Ishoki-Debug-\(build)-\(format.string(from: date)).zip"
     }
 
     /// Settings that are plain switches, numbers or short words, from Poki's own defaults only.
@@ -121,6 +121,7 @@ enum DebugBundle {
             "approvals": [
                 "method": model.approvalMode.rawValue,
                 "automatic_unlock": model.autoUnlock.enabled,
+                "automatic_unlock_for_agents": model.autoUnlock.forAgents,
             ],
             "screen_history": [
                 "enabled": capture.enabled,
@@ -146,8 +147,8 @@ enum DebugBundle {
         let startup = try? String(contentsOf: AppFiles.support.appendingPathComponent("startup.log"), encoding: .utf8)
         let manifest = manifest(files: fileNames, now: now)
         return try await Task.detached(priority: .userInitiated) {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Poki-Debug-\(UUID().uuidString)", isDirectory: true)
-            let contents = folder.appendingPathComponent("Poki-Debug", isDirectory: true)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Ishoki-Debug-\(UUID().uuidString)", isDirectory: true)
+            let contents = folder.appendingPathComponent("Ishoki-Debug", isDirectory: true)
             try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             func write(_ text: String, _ name: String) throws {

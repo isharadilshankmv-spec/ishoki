@@ -432,7 +432,7 @@ private struct HistoryPermissionsPage: View {
             } footer: {
                 Group {
                     if ComputerPreparation.enabled {
-                        Text("Poki checks the app name supplied by Shortcuts. Only set up automations for apps you trust. An unnamed screenshot is skipped in Include Only mode.")
+                        Text("Ishoki checks the app name supplied by Shortcuts. Only set up automations for apps you trust. An unnamed screenshot is skipped in Include Only mode.")
                     } else {
                         Text(LocalizedStringKey(excluding
                             ? "Poki never keeps what these apps show. A read of one is dropped before anything is stored."

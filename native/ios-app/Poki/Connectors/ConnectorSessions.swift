@@ -9,7 +9,7 @@ import UIKit
 actor MCPSessions {
     static let shared = MCPSessions()
     nonisolated static let redirect = URL(string: "poki://connector/callback")!
-    nonisolated static let client = McpImplementation(name: "Poki", version: "1.0.0")
+    nonisolated static let client = McpImplementation(name: "Ishoki", version: "1.0.0")
 
     private var clients: [UUID: McpClient] = [:]
 
@@ -86,8 +86,8 @@ actor MCPSessions {
     }
 
     nonisolated static var metadata: McpOAuthClientMetadata {
-        McpOAuthClientMetadata(redirectURIs: [redirect.absoluteString], applicationType: "native", clientName: "Poki",
-                               clientURI: "https://github.com/JosssphZhou/poki")
+        McpOAuthClientMetadata(redirectURIs: [redirect.absoluteString], applicationType: "native", clientName: "Ishoki",
+                               clientURI: "https://example.com/ishoki")
     }
 }
 

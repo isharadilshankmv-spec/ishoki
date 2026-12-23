@@ -58,7 +58,7 @@ enum InProcessSession: Equatable {
     /// iOS asked for the passcode and nobody entered it before it gave up (about a minute).
     case passcodeMissed
 
-    static let openPokiFirst = RunnerState.failed("open_poki_first", fix: "Start a task with Poki in the foreground and allow automation when iOS asks")
+    static let openPokiFirst = RunnerState.failed("open_poki_first", fix: "Start a task with Ishoki in the foreground and allow automation when iOS asks")
 
     /// What PokiCore reads while the launcher runs. A failure is answered at once, with its fix.
     var agentState: RunnerState {
@@ -70,19 +70,19 @@ enum InProcessSession: Equatable {
         case .waitingForPasscode:
             return .awaitingAutomationAuthorization("iOS is waiting for the owner to allow UI automation in the system prompt on the iPhone. The Live Activity asks them. Continue the task once automation is ready")
         case .passcodeMissed:
-            return .automationAuthorizationDeclined("the owner did not enter the iPhone passcode when iOS asked for it to allow automation (cancelled, or a minute passed). Nothing was sent, and Poki does not ask again by itself: the owner turns Poki off and on to be asked again",
-                           fix: "Turn Poki off and on, then enter the iPhone passcode when iOS asks for it to allow automation")
+            return .automationAuthorizationDeclined("the owner did not enter the iPhone passcode when iOS asked for it to allow automation (cancelled, or a minute passed). Nothing was sent, and Ishoki does not ask again by itself: the owner turns Ishoki off and on to be asked again",
+                           fix: "Turn Ishoki off and on, then enter the iPhone passcode when iOS asks for it to allow automation")
         case .failed("open_poki_first", _): return Self.openPokiFirst
         case .failed(let code, let detail):
             if code == "passcode_declined" {
-                return .automationAuthorizationDeclined(detail, fix: "Turn Poki off and on to ask again")
+                return .automationAuthorizationDeclined(detail, fix: "Turn Ishoki off and on to ask again")
             }
             if code == "session_unreadable" {
                 return .failed("the automation session opened but could not read the screen (\(detail)). Nothing was sent, and that session was closed; the next call opens a new one",
-                               fix: "Try the step again. If it keeps failing, turn Poki off and on")
+                               fix: "Try the step again. If it keeps failing, turn Ishoki off and on")
             }
-            return .failed("the in-process session could not be opened (\(code)\(detail.isEmpty ? "" : ": \(detail)")); Poki tries again on the next call",
-                           fix: "Open Poki and, if iOS asks, enter the passcode to allow automation")
+            return .failed("the in-process session could not be opened (\(code)\(detail.isEmpty ? "" : ": \(detail)")); Ishoki tries again on the next call",
+                           fix: "Open Ishoki and, if iOS asks, enter the passcode to allow automation")
         }
     }
 }
@@ -136,8 +136,8 @@ final class InProcessWDA: DirectAutomationTransport, @unchecked Sendable {
             return nil
         }
         if let refusal {
-            let detail = refusal == "passcode_declined" ? "the owner cancelled iOS's passcode screen for automation; Poki asks again when they turn it on"
-                : refusal == "open_poki_first" ? "iOS asks for the passcode before the first automation since the iPhone restarted; that happens with Poki open, so the owner opens Poki first"
+            let detail = refusal == "passcode_declined" ? "the owner cancelled iOS's passcode screen for automation; Ishoki asks again when they turn it on"
+                : refusal == "open_poki_first" ? "iOS asks for the passcode before the first automation since the iPhone restarted; that happens with Ishoki open, so the owner opens Ishoki first"
                 : "an open is already asking for the passcode"
             return ["ok": false, "code": refusal, "detail": detail, "seconds": 0.0]
         }
@@ -304,7 +304,7 @@ final class InProcessWDA: DirectAutomationTransport, @unchecked Sendable {
                     (UIPasteboard.general.string, UIPasteboard.general.numberOfItems, UIApplication.shared.applicationState == .active)
                 }
                 guard let text = text ?? (items == 0 && active ? "" : nil) else {
-                    throw Refusal("unable to read clipboard", items > 0 ? "the clipboard holds no text" : "the clipboard cannot be read while Poki is in the background")
+                    throw Refusal("unable to read clipboard", items > 0 ? "the clipboard holds no text" : "the clipboard cannot be read while Ishoki is in the background")
                 }
                 return .string(Data(text.utf8).base64EncodedString())
             },
@@ -542,7 +542,7 @@ final class InProcessWDA: DirectAutomationTransport, @unchecked Sendable {
     /// Opening an app and the Home button stay: they are how a task leaves Poki.
     private func refuseInPoki() throws {
         guard native.isPokiFrontApp() else { return }
-        throw Refusal("unknown error", "not sent: Poki itself is in front, and nothing is tapped or typed in Poki. Open the task's app first (launch)")
+        throw Refusal("unknown error", "not sent: Ishoki itself is in front, and nothing is tapped or typed in Ishoki. Open the task's app first (launch)")
     }
 
     private func touch(_ fingers: [[(CGPoint, Double)]], into other: CGRect? = nil) throws -> JSON {

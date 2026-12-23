@@ -26,7 +26,7 @@ enum BackgroundRefresh {
         }
         registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { task in
             let work = Task { @MainActor in
-                AppLog.shared.add("background", "refresh: iOS woke Poki")
+                AppLog.shared.add("background", "refresh: iOS woke Ishoki")
                 guard handleWake(shouldContinue: shouldContinue(), scheduleNext: schedule, onWake: onWake) else {
                     task.setTaskCompleted(success: !Task.isCancelled)
                     return

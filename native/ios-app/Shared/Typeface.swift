@@ -18,13 +18,9 @@ enum Typeface {
         var family: String { self == .text ? "Allo Text" : "Allo Rounded" }
     }
 
-    #if POKI_APP
-    static var usesAllo: Bool { true }
-    #else
-    /// The widget extension keeps the system font for Chinese: with a custom font the Lock Screen and
-    /// the island laid Chinese lines out narrower than they drew them, cutting off their ends.
-    static var usesAllo: Bool { AppLocalization.language.hasPrefix("en") }
-    #endif
+    /// Ishoki draws with the system font, as the owner's companion app does. Allo stays in the bundle for the launch
+    /// screen's word, which is drawn at build time.
+    static var usesAllo: Bool { false }
 
     /// The cut nearest to a weight. Allo Rounded starts at Medium, as prominent text is never lighter.
     static func name(_ face: Face, _ weight: Font.Weight) -> String {

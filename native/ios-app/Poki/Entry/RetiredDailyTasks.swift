@@ -37,7 +37,7 @@ extension UNUserNotificationCenter: RetiredNoticeCenter {
 /// hidden from the action picker and finish without doing anything, so those automations stop
 /// failing every day. Running it also launches Poki, which removes the leftover reminders.
 struct RunDailyTaskIntent: AppIntent {
-    static let title = LocalizedStringResource("Run Due Poki Tasks", table: "Entry")
+    static let title = LocalizedStringResource("Run Due Ishoki Tasks", table: "Entry")
     static let isDiscoverable = false
     static let openAppWhenRun = false
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed

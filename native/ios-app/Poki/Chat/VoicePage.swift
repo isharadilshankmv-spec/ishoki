@@ -28,7 +28,7 @@ struct VoicePage: View {
                 .padding(.bottom, 22)
             ModeLabels(page: .voice, dark: true, select: select)
         }
-        .background((face == .listening ? Color(hex: 0x123A9C) : Site.blue).ignoresSafeArea())
+        .background((face == .listening ? Color(hex: 0x1C1C1E) : Color(hex: 0x0B0B0B)).ignoresSafeArea())
         .animation(.snappy, value: face)
     }
 
@@ -62,7 +62,7 @@ struct VoicePage: View {
                     }
                     if Self.sample == .working || !model.approvals.isEmpty {
                         HStack(spacing: 6) {
-                            Capsule().fill(Color(hex: 0x0A2F6B)).frame(width: 22, height: 8)
+                            Capsule().fill(Color(hex: 0x000000)).frame(width: 22, height: 8)
                             Text("Waiting for you to approve in the Dynamic Island").font(.allo(size: 13, relativeTo: .footnote)).foregroundStyle(.white.opacity(0.72))
                         }
                         .padding(.top, 18)
@@ -154,16 +154,16 @@ private struct HoldButton: View {
     var body: some View {
         VStack(spacing: 12) {
             ZStack {
-                Circle().fill(listening ? Site.blue.opacity(0.35) : .clear)
+                Circle().fill(listening ? Color.white.opacity(0.10) : .clear)
                     .overlay(Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1.5))
                     .frame(width: listening ? 200 : 172, height: listening ? 200 : 172)
-                Circle().fill(listening ? Site.blue : .clear)
+                Circle().fill(listening ? Color.white.opacity(0.18) : .clear)
                     .overlay(Circle().strokeBorder(.white.opacity(0.5), lineWidth: 1.5))
                     .frame(width: listening ? 150 : 124, height: listening ? 150 : 124)
                 Circle().fill(.white)
-                    .shadow(color: Color(hex: 0x002878).opacity(0.4), radius: 15, y: 14)
+                    .shadow(color: Color(hex: 0x000000).opacity(0.4), radius: 15, y: 14)
                     .frame(width: listening ? 104 : 88, height: listening ? 104 : 88)
-                Image(systemName: "mic.fill").font(.system(size: 30, weight: .medium)).foregroundStyle(Site.blue)
+                Image(systemName: "mic.fill").font(.system(size: 30, weight: .medium)).foregroundStyle(Color(hex: 0x0B0B0B))
             }
             .frame(width: 200, height: 200)
             .contentShape(.circle)

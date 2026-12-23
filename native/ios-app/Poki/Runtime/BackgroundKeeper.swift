@@ -60,6 +60,22 @@ final class BackgroundKeeper: NSObject, CLLocationManagerDelegate {
     /// The keeper runs while either does.
     private var sessionHold = false
     private(set) var historyHold = false
+    /// Web Control is signed in: it holds the keeper as Screen History does, whether or not the
+    /// session is on, so a task sent from the relay's page is picked up while the app is in the background.
+    private(set) var webHold = false
+
+    func holdForWebControl() {
+        guard !webHold else { return }
+        webHold = true
+        apply()
+        AppLog.shared.add("background", "Web Control keeps the app running (silent audio\(audio.isOn ? "" : ", not playing"))")
+    }
+
+    func releaseWebControl() {
+        guard webHold else { return }
+        webHold = false
+        apply()
+    }
 
     /// Poki turned on. Called while Poki is in front (iOS only starts background location from the foreground).
     func start() {
@@ -78,7 +94,7 @@ final class BackgroundKeeper: NSObject, CLLocationManagerDelegate {
         guard !historyHold else { return }
         historyHold = true
         apply()
-        AppLog.shared.add("background", "Screen History keeps Poki running (silent audio\(audio.isOn ? "" : ", not playing"))")
+        AppLog.shared.add("background", "Screen History keeps Ishoki running (silent audio\(audio.isOn ? "" : ", not playing"))")
     }
 
     func releaseHistory() {
@@ -116,7 +132,7 @@ final class BackgroundKeeper: NSObject, CLLocationManagerDelegate {
 
     /// Brings the keeper to what its holders need now.
     private func apply() {
-        guard sessionHold || historyHold else { finish(); return }
+        guard sessionHold || historyHold || webHold else { finish(); return }
         isOn = true
         watchMoves(true)
         watchInterruptions()
@@ -136,7 +152,7 @@ final class BackgroundKeeper: NSObject, CLLocationManagerDelegate {
     private func setAudioLost(_ lost: Bool) {
         guard lost != audioLost else { return }
         audioLost = lost
-        AppLog.shared.add("background", lost ? "silent audio stopped: location keeps Poki running until it is back" : "silent audio back: location off")
+        AppLog.shared.add("background", lost ? "silent audio stopped: location keeps Ishoki running until it is back" : "silent audio back: location off")
         if lost { startLocation() } else if !pairingHold { stopLocation() }
     }
 

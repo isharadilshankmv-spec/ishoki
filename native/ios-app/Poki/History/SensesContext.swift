@@ -56,7 +56,7 @@ enum SensesContext {
     @MainActor static func draft(question: String, hours: Int, task: String) async -> Draft {
         let capture = HistoryCapture.shared
         guard offered else {
-            return .unavailable("The owner has not turned this on (Settings, Screen History, Poki Can Ask Screen History). Go on without it.")
+            return .unavailable("The owner has not turned this on (Settings, Screen History, Ishoki Can Ask Screen History). Go on without it.")
         }
         let question = String(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
         guard question.count >= 3 else { return .unavailable("Send one clear question.") }
@@ -140,7 +140,7 @@ enum SensesContext {
         if HomeShortcuts.isPrivate(answer) { return .ask(reason: "the screen text may hold something private") }
         if ApprovalLevel.saved == .everything { return .ask(reason: "") }
         guard BacktapeWriter.available else { return .ask(reason: "no model on this iPhone can check it") }
-        let verdict = await judge(String(answer.prefix(3000)), question: arguments, task: "An outside AI agent connected to Poki asked for Screen History")
+        let verdict = await judge(String(answer.prefix(3000)), question: arguments, task: "An outside AI agent connected to Ishoki asked for Screen History")
         if verdict.share {
             record(shared: true, question: "screen_history \(arguments.prefix(100))")
             return .share

@@ -70,6 +70,7 @@ enum FastVoiceFastPath {
         "请帮我", "請幫我", "麻烦帮我", "麻煩幫我", "帮我", "幫我",
         "麻烦", "麻煩", "给我", "給我", "我要", "我想", "好的", "那个", "那個",
         "请", "請", "嗯", "好", "哎",
+        "hey ishoki", "ok ishoki", "okay ishoki", "ishoki",
         "hey poki", "ok poki", "okay poki", "poki",
         "please", "okay", "ok", "hey",
     ]
@@ -610,7 +611,7 @@ final class FastVoiceActions {
     private static let fastLightNoPictureLookArgs = #"{"light":false,"full":false,"picture":false}"#
 
     private static let systemPrompt = """
-    Poki Fast Voice. Output ONLY one action per line, zero prose or markdown:
+    Ishoki Fast Voice. Output ONLY one action per line, zero prose or markdown:
     tap <ref> | tap @"<exact_label>" | tap <x> <y>
     type "<text>" [ref <ref>]
     key return|enter|delete|backspace|tab|space|escape
@@ -623,7 +624,7 @@ final class FastVoiceActions {
     wait <0..3000>
     done
     Rules:
-    - To open an app, output `launch <app_name_or_bundle_id>` directly (works even when Poki is in front). Never press `button home` to open an app.
+    - To open an app, output `launch <app_name_or_bundle_id>` directly (works even when Ishoki is in front). Never press `button home` to open an app.
     - Never output `launch` for an app that is already in front in Current screen.
     - Output strictly ONE `tap` per line; never put two refs on one `tap` line (two numbers after `tap` are parsed as raw screen coordinates).
     - On Calculator and numeric keypads, use the exact quoted key label, e.g. `tap @"1"`, for each digit. A bare number is a ref, not a digit. Refs can change after a read.
@@ -1814,7 +1815,7 @@ final class FastVoiceActions {
     }
 
     static func isPokiInFrontText(_ text: String) -> Bool {
-        text.contains("poki: Poki is in front.")
+        text.contains("poki: Ishoki is in front.")
     }
 
     private static let inlineReadTimestampRegex = try! NSRegularExpression(
@@ -1824,7 +1825,7 @@ final class FastVoiceActions {
     static func formattedScreenText(for rawText: String) -> String {
         if isPokiInFrontText(rawText) {
             return """
-            Poki is currently in front (do not tap Poki's own UI).
+            Ishoki is currently in front (do not tap Ishoki's own UI).
             Open the target app directly with `launch <app_name_or_bundle_id>` (for example `launch Calculator` or `launch com.apple.Preferences`). Do NOT press `button home` to open an app.
             """
         }

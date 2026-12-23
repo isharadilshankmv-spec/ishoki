@@ -57,7 +57,7 @@ final class DebugBundleTests: XCTestCase {
         let data = try JSONEncoder().encode(manifest)
         XCTAssertEqual(try JSONDecoder().decode(DebugBundle.Manifest.self, from: data), manifest)
         let name = DebugBundle.fileName(build: "70", at: date)
-        XCTAssertTrue(name.hasPrefix("Poki-Debug-70-") && name.hasSuffix(".zip"), name)
+        XCTAssertTrue(name.hasPrefix("Ishoki-Debug-70-") && name.hasSuffix(".zip"), name)
         for forbidden in ["memory", "chat", "screen", "pairing", "keychain"] {
             XCTAssertFalse(DebugBundle.fileNames.contains { $0.lowercased().contains(forbidden) }, forbidden)
         }

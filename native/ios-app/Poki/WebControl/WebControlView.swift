@@ -25,7 +25,7 @@ struct WebControlView: View {
                     }
                     LabeledContent("Status", value: statusText)
                 } footer: {
-                    Text("Tasks sent to this iPhone from the relay’s web page run with the model chosen in Poki’s settings. Keep Poki open, or its background mode on, so it can pick them up.")
+                    Text("Tasks sent to this iPhone from the relay’s web page run with the model chosen in Ishoki’s settings. While you are signed in here, Ishoki keeps running in the background to pick them up, also with the iPhone locked. Don’t swipe Ishoki away in the app switcher.")
                 }
                 if let last = control.lastResult {
                     Section("Last Result") { Text(last).font(.footnote) }

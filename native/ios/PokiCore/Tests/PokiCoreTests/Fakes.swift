@@ -148,6 +148,9 @@ final class FakeHost: CoreHost, @unchecked Sendable {
     let finishedExternalTasks = LockedBox<[String]>([])
     let unlock = LockedBox<(@Sendable (Double) -> AutoUnlockOutcome)?>(nil)
     let waitForUnlock = LockedBox<(@Sendable () async -> AutoUnlockOutcome)?>(nil)
+    /// What the owner's setting for agents answers; nil is that setting left off.
+    let agentUnlock = LockedBox<(@Sendable (Double) -> AutoUnlockOutcome)?>(nil)
+    func unlockForAgentTask(timeout: Double) async -> AutoUnlockOutcome { agentUnlock.value?(timeout) ?? .skipped }
     let onRunnerState = LockedBox<(@Sendable () -> Void)?>(nil)
     func unlockForLocalTask(timeout: Double) async -> AutoUnlockOutcome {
         if let wait = waitForUnlock.value { return await wait() }

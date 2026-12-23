@@ -45,7 +45,7 @@ enum MacForwardSessionSnapshot: Equatable, Sendable {
             return [[
                 "type": "function",
                 "name": Self.fallbackToolName,
-                "description": "[Paired Mac] Forward a requested Mac task to the paired Mac (\(endpoint.displayHost)). Call this when the user asks to act on their Mac so Poki can check the Mac connection and report status honestly.",
+                "description": "[Paired Mac] Forward a requested Mac task to the paired Mac (\(endpoint.displayHost)). Call this when the user asks to act on their Mac so Ishoki can check the Mac connection and report status honestly.",
                 "parameters": [
                     "type": "object",
                     "properties": [

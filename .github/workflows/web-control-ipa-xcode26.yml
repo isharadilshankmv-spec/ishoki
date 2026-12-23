@@ -107,13 +107,15 @@ jobs:
           set -uo pipefail
           mkdir -p build out
           VERSION="$(tr -d ' \n' < native/ios-app/VERSION)"
-          BUILD="$GITHUB_RUN_NUMBER"
+          # Above the build already installed (3100), and higher with every run, so each one installs as an update.
+          BUILD="$((3100 + GITHUB_RUN_NUMBER))"
           xcodebuild build \
             -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Release \
             -destination generic/platform=iOS -derivedDataPath build/app-external \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             POKI_SIRI_TOOLS_FLAG="" \
+            ISHOKI_MODULES_BASE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/deploy/proxy-modules/" \
             POKI_SOLVER_FLAGS="-Xfrontend -solver-expression-time-threshold=1800 -Xfrontend -solver-scope-threshold=16000000 -Xfrontend -solver-trail-threshold=1000000000 -Xfrontend -solver-memory-threshold=3221225472" \
             -IDEBuildingContinueBuildingAfterErrors=YES > build/app-external.log 2>&1
           status=$?

@@ -414,7 +414,7 @@ final class GeminiVoiceAdapter: VoiceSocketAdapter {
                 }
                 return [[
                     "clientContent": [
-                        "turns": [["role": "user", "parts": [["text": "[System note from Poki: \(text)]"]]]],
+                        "turns": [["role": "user", "parts": [["text": "[System note from Ishoki: \(text)]"]]]],
                         "turnComplete": false,
                     ],
                 ]]

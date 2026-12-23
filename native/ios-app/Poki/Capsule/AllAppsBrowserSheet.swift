@@ -444,7 +444,7 @@ private struct SheetPresentationModifier: ViewModifier {
                 if scheme == .dark {
                     ZStack {
                         Rectangle().fill(.ultraThinMaterial)
-                        Color(hex: 0x12151E).opacity(0.84)
+                        Color(hex: 0x161616).opacity(0.84)
                     }
                 } else {
                     Rectangle().fill(.regularMaterial)

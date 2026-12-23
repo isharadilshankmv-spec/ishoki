@@ -515,9 +515,9 @@ enum AppPickerGlass {
     /// Subtle dark smoked tint so the menu/mention surface aligns with native `PokiMenu`
     /// without picking up a muddy blue cast from the bottom glow.
     static func tint(for scheme: ColorScheme) -> Color? {
-        scheme == .dark ? Color(hex: 0x151821).opacity(0.68) : nil
+        scheme == .dark ? Color(hex: 0x181818).opacity(0.68) : nil
     }
 
     /// Poki light blue highlight for matched `@` prefixes and alphabet index letters.
-    static let highlightBlue = Color(light: 0x0177FD, dark: 0x7CC0FF)
+    static let highlightBlue = Color(light: 0x0C64C1, dark: 0x459FFE)
 }

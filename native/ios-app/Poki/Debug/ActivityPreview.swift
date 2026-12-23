@@ -463,7 +463,7 @@ enum DemoActivity {
     static func alert() async {
         guard let (activity, state) = current else { return }
         await activity.update(.init(state: state, staleDate: nil, relevanceScore: 100),
-                              alertConfiguration: AlertConfiguration(title: "Poki", body: "\(state.headline)", sound: .default))
+                              alertConfiguration: AlertConfiguration(title: "Ishoki", body: "\(state.headline)", sound: .default))
         AppLog.shared.add("activity", "demo alert sent")
     }
 }

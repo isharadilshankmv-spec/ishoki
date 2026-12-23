@@ -389,7 +389,7 @@ public struct SystemOneDecider: Decider {
         let began = now()
         let question = DecisionQuestion(id: "ready", instructions: "Does the state say the check is running?", kind: .choice([("yes", "It says so"), ("no", "It does not")]))
         do {
-            _ = try await decide(state: "A connection check from Poki is running.", questions: [question], timeout: timeout)
+            _ = try await decide(state: "A connection check from Ishoki is running.", questions: [question], timeout: timeout)
             return .success(Int(((now() - began) * 1000).rounded()))
         } catch {
             return .failure(DeciderError.safe(error, timeout: timeout))
@@ -483,7 +483,7 @@ public struct PromptDecider: Decider {
         let began = now()
         let question = DecisionQuestion(id: "ready", instructions: "Does the state say the check is running?", kind: .choice([("yes", "It says so"), ("no", "It does not")]))
         do {
-            _ = try await decide(state: "A connection check from Poki is running.", questions: [question], timeout: timeout)
+            _ = try await decide(state: "A connection check from Ishoki is running.", questions: [question], timeout: timeout)
             return .success(Int(((now() - began) * 1000).rounded()))
         } catch {
             return .failure(DeciderError.safe(error, timeout: timeout))

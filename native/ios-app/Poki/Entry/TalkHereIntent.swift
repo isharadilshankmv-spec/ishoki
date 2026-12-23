@@ -10,7 +10,7 @@ extension TalkHereIntent: ForegroundContinuableIntent {
         defer { keeper?.endRecordingIntent() }
         try Task.checkCancellation()
         if PokiEntry.shared.cancelTalkRecovery() {
-            AppLog.shared.add("voice", "Poki Voice: repeat cancelled foreground retry")
+            AppLog.shared.add("voice", "Ishoki Voice: repeat cancelled foreground retry")
             return .result()
         }
         guard let app = AskPoki.app, let chat = AskPoki.chat else {
@@ -21,19 +21,19 @@ extension TalkHereIntent: ForegroundContinuableIntent {
         }
         if app.voice.finishOpeningDictation() { return .result() }
         if app.voice.isOn {
-            AppLog.shared.add("voice", "Poki Voice ended the talk")
+            AppLog.shared.add("voice", "Ishoki Voice ended the talk")
             app.stopTalkByOwner()
             return .result()
         }
         if let why = Self.whyPokiOpens(app) { return try await openPoki(why) }
         VoiceOpeningFeedback.vibrate()
-        AppLog.shared.add("voice", "Poki Voice: starting with Live Activity")
+        AppLog.shared.add("voice", "Ishoki Voice: starting with Live Activity")
         app.prepareForTask()
         let outcome = await app.talkHere(presentSpeechPermission: presentSpeechPermission)
         switch outcome {
         case .liveActivityUnavailable, .microphoneUnavailable:
             let reason = outcome == .microphoneUnavailable ? "microphone" : "activity"
-            AppLog.shared.add("voice", "Poki Voice: requesting foreground recovery (\(reason))")
+            AppLog.shared.add("voice", "Ishoki Voice: requesting foreground recovery (\(reason))")
             return try await recoverInForeground(captureFailure: outcome == .microphoneUnavailable ? app.voice.fastVoiceCaptureFailure : nil)
         case .lost(let why):
             throw TalkHereError(why: why)
@@ -51,7 +51,7 @@ extension TalkHereIntent: ForegroundContinuableIntent {
                     let mode = systemContext.currentMode
                     if mode == .foreground { return }
                     guard mode.canContinueInForeground else {
-                        AppLog.shared.add("voice", "Poki Voice: foreground unavailable")
+                        AppLog.shared.add("voice", "Ishoki Voice: foreground unavailable")
                         if let captureFailure { throw TalkHereError(why: captureFailure) }
                         throw CancellationError()
                     }
@@ -61,14 +61,14 @@ extension TalkHereIntent: ForegroundContinuableIntent {
                 }
             }
             if case .recoverTalk = PokiEntry.shared.pending {
-                AppLog.shared.add("voice", "Poki Voice: waiting for active scene")
+                AppLog.shared.add("voice", "Ishoki Voice: waiting for active scene")
             } else {
-                AppLog.shared.add("voice", "Poki Voice: recovery superseded")
+                AppLog.shared.add("voice", "Ishoki Voice: recovery superseded")
             }
         } catch is CancellationError {
-            AppLog.shared.add("voice", "Poki Voice: foreground continuation cancelled")
+            AppLog.shared.add("voice", "Ishoki Voice: foreground continuation cancelled")
         } catch {
-            AppLog.shared.add("voice", "Poki Voice: foreground continuation failed code=\((error as NSError).code)")
+            AppLog.shared.add("voice", "Ishoki Voice: foreground continuation failed code=\((error as NSError).code)")
             if let captureFailure { throw TalkHereError(why: captureFailure) }
         }
         return .result()

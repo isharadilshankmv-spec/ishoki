@@ -31,15 +31,15 @@ struct CardSkin {
     static let haloRadius = 0.64
 
     static let light = CardSkin(
-        rows: [(0, [0x3E96FC, 0x0A70F2, 0x0A64E6, 0x2757DC]),
-               (0.52, [0x429FFA, 0x086EF0, 0x0C62E2, 0x2B56DA]),
-               (1, [0x4AB2F7, 0x0F76F4, 0x1266E6, 0x345CDE])],
-        halo: (0xE2EEFF, 0.42), rim: 0x0854CE, tint: 0x0A6CEE)
+        rows: [(0, [0x2C2C2E, 0x1E1E1E, 0x1A1A1A, 0x202020]),
+               (0.52, [0x303032, 0x1E1E1E, 0x1A1A1A, 0x222222]),
+               (1, [0x363638, 0x222222, 0x1C1C1C, 0x262626])],
+        halo: (0xFFFFFF, 0.16), rim: 0x101010, tint: 0x1C1C1E)
     static let dark = CardSkin(
-        rows: [(0, [0x0B3C8A, 0x0C4FC0, 0x173FB0, 0x14286E]),
-               (0.55, [0x0E4DB0, 0x1260D8, 0x1B4BC8, 0x1C3493]),
-               (1, [0x1260D8, 0x1A6FF0, 0x2056E0, 0x2440B8])],
-        halo: (0x3C8DFF, 0.46), rim: 0x062468, tint: 0x0E4FBE)
+        rows: [(0, [0x161616, 0x1C1C1C, 0x1A1A1A, 0x121212]),
+               (0.55, [0x1A1A1A, 0x222222, 0x1E1E1E, 0x161616]),
+               (1, [0x202020, 0x282828, 0x242424, 0x1C1C1C])],
+        halo: (0xFFFFFF, 0.12), rim: 0x0A0A0A, tint: 0x1C1C1E)
 
     static func skin(dark: Bool) -> CardSkin { dark ? .dark : .light }
 
@@ -52,7 +52,7 @@ struct CardSkin {
 /// Poki's brand band: the card's lowest row of blues, left to right, where its light is brightest. The
 /// island's glow while you talk with Poki and the talk's marks in the app draw it.
 enum BrandBand {
-    static var colours: [Color] { CardSkin.light.rows[CardSkin.light.rows.count - 1].colours.map { Color(hex: $0) } }
+    static var colours: [Color] { [0x459FFE, 0x1084FE, 0x0C64C1, 0x3B82F6].map { Color(hex: $0) } }
 }
 
 /// While you talk with Poki: the brand band low in the expanded island, rising out of its bottom edge

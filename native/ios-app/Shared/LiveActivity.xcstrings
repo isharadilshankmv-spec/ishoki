@@ -288,16 +288,22 @@
     "Answer in Poki" : {
       "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer in Ishoki"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Poki 里回答"
+            "value" : "在 Ishoki 里回答"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Poki 裡回答"
+            "value" : "在 Ishoki 裡回答"
           }
         }
       }
@@ -411,19 +417,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki’s carrying on"
+            "value" : "Ishoki’s carrying on"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 接着办"
+            "value" : "Ishoki 接着办"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 接著辦"
+            "value" : "Ishoki 接著辦"
           }
         }
       }
@@ -560,19 +566,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki’s carrying on"
+            "value" : "Ishoki’s carrying on"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 接着办"
+            "value" : "Ishoki 接着办"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 接著辦"
+            "value" : "Ishoki 接著辦"
           }
         }
       }
@@ -1281,7 +1287,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Let Poki Stay On"
+            "value" : "Let Ishoki Stay On"
           }
         },
         "zh-Hant" : {
@@ -1532,19 +1538,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Privacy & Security, then Developer Mode and Pair with Poki."
+            "value" : "Open Privacy & Security, then Developer Mode and Pair with Ishoki."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开“隐私与安全性”，再打开“开发者模式”和“与 Poki 配对”。"
+            "value" : "打开“隐私与安全性”，再打开“开发者模式”和“与 Ishoki 配对”。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開「隱私權與安全性」，接著開啟「開發者模式」和「與 Poki 配對」。"
+            "value" : "打開「隱私權與安全性」，接著開啟「開發者模式」和「與 Ishoki 配對」。"
           }
         }
       }
@@ -1555,19 +1561,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 Poki"
+            "value" : "打开 Ishoki"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Poki"
+            "value" : "Open Ishoki"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開啟 Poki"
+            "value" : "開啟 Ishoki"
           }
         }
       }
@@ -1578,19 +1584,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Poki first"
+            "value" : "Open Ishoki first"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先打开 Poki"
+            "value" : "请先打开 Ishoki"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請先開啟 Poki"
+            "value" : "請先開啟 Ishoki"
           }
         }
       }
@@ -1601,19 +1607,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "After restarting your iPhone, start a task in Poki and tap Allow when prompted."
+            "value" : "After restarting your iPhone, start a task in Ishoki and tap Allow when prompted."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开机后需要在 Poki 前台发起一次操作并按系统提示允许"
+            "value" : "开机后需要在 Ishoki 前台发起一次操作并按系统提示允许"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開機後需要在 Poki 前景發起一次操作，並依系統提示允許"
+            "value" : "開機後需要在 Ishoki 前景發起一次操作，並依系統提示允許"
           }
         }
       }
@@ -1624,19 +1630,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 Poki 处理"
+            "value" : "打开 Ishoki 处理"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Poki to fix it."
+            "value" : "Open Ishoki to fix it."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開啟 Poki 處理"
+            "value" : "開啟 Ishoki 處理"
           }
         }
       }
@@ -1653,7 +1659,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Setup in Poki to download the latest image."
+            "value" : "Open Setup in Ishoki to download the latest image."
           }
         },
         "zh-Hant" : {
@@ -2053,19 +2059,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 会自动重下"
+            "value" : "Ishoki 会自动重下"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki retries the download automatically."
+            "value" : "Ishoki retries the download automatically."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 會自動重下"
+            "value" : "Ishoki 會自動重下"
           }
         }
       }
@@ -2082,7 +2088,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki needs internet once after each restart, then retries automatically."
+            "value" : "Ishoki needs internet once after each restart, then retries automatically."
           }
         },
         "zh-Hant" : {
@@ -2282,7 +2288,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Privacy & Security › Developer Mode › Pair with Poki."
+            "value" : "Privacy & Security › Developer Mode › Pair with Ishoki."
           }
         },
         "zh-Hant" : {
@@ -2746,19 +2752,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki skipped this step"
+            "value" : "Ishoki skipped this step"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 跳过了这一步"
+            "value" : "Ishoki 跳过了这一步"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 跳過了這一步"
+            "value" : "Ishoki 跳過了這一步"
           }
         }
       }
@@ -2786,19 +2792,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki stopped"
+            "value" : "Ishoki stopped"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 停下了"
+            "value" : "Ishoki 停下了"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Poki 停下了"
+            "value" : "Ishoki 停下了"
           }
         }
       }
@@ -2891,16 +2897,22 @@
     "Run Poki Voice again to send as text." : {
       "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run Ishoki Voice again to send as text."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "说完后，再运行一次「Poki语音」转成文字。"
+            "value" : "说完后，再运行一次「Ishoki语音」转成文字。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "說完後，再執行一次「Poki語音」轉成文字。"
+            "value" : "說完後，再執行一次「Ishoki語音」轉成文字。"
           }
         }
       }
@@ -2908,16 +2920,22 @@
     "Talk with Poki" : {
       "extractionState" : "manual",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talk with Ishoki"
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "和 Poki 对话"
+            "value" : "和 Ishoki 对话"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "和 Poki 對話"
+            "value" : "和 Ishoki 對話"
           }
         }
       }
@@ -2951,19 +2969,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "点“与 Poki 配对”输配对码"
+            "value" : "点“与 Ishoki 配对”输配对码"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap Pair with Poki, then enter this code."
+            "value" : "Tap Pair with Ishoki, then enter this code."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點「與 Poki 配對」輸配對碼"
+            "value" : "點「與 Ishoki 配對」輸配對碼"
           }
         }
       }
@@ -3163,19 +3181,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Return to Poki to continue."
+            "value" : "Return to Ishoki to continue."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返回 Poki 继续。"
+            "value" : "返回 Ishoki 继续。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返回 Poki 繼續。"
+            "value" : "返回 Ishoki 繼續。"
           }
         }
       }
@@ -3341,7 +3359,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter code in Settings › Pair with Poki"
+            "value" : "Enter code in Settings › Pair with Ishoki"
           }
         }
       }
@@ -3541,7 +3559,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the same signing tool and Apple Account as Poki."
+            "value" : "Use the same signing tool and Apple Account as Ishoki."
           }
         },
         "zh-Hant" : {
@@ -3797,7 +3815,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Setting up Poki"
+            "value" : "Setting up Ishoki"
           }
         }
       }

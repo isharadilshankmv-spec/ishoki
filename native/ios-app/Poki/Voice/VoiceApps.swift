@@ -53,7 +53,7 @@ enum VoiceApps {
         case .several(let found):
             return VoicePhoneResult(text: "not_sent: “\(name)” could be any of \(found.joined(separator: ", ")). Ask the user which app, or call open_app with its full name.", failed: true, screen: nil)
         case .unknown:
-            return VoicePhoneResult(text: "not_sent: Poki does not know an app called “\(name)”. Search the Home Screen for it: go home ({button: \"home\"}), swipe down, type its name and tap it.", failed: true, screen: nil)
+            return VoicePhoneResult(text: "not_sent: Ishoki does not know an app called “\(name)”. Search the Home Screen for it: go home ({button: \"home\"}), swipe down, type its name and tap it.", failed: true, screen: nil)
         }
         var note = ""
         if let page = args["page"] as? String, let route = settingsPages[page] {
@@ -65,7 +65,7 @@ enum VoiceApps {
                 return read
             }
             note = ids.first == settingsID
-                ? "The \(page) page could not be opened by its link (Poki opens links only while it is in front); Settings is open: tap the page, using scroll_to when it is not listed.\n"
+                ? "The \(page) page could not be opened by its link (Ishoki opens links only while it is in front); Settings is open: tap the page, using scroll_to when it is not listed.\n"
                 : "page is for Settings only; \(name) is open.\n"
         }
         var answer = VoicePhoneResult(text: "", failed: true, screen: nil)

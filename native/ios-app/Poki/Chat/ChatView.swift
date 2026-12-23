@@ -196,7 +196,7 @@ struct ChatView: View {
             if !bare {
                 ChatTopBar(status: status, home: home, busy: busy, openThreads: openThreads,
                            newConversation: { if home { restarts += 1 } else { chat.newConversation() } },
-                           openDetails: tapPoki, openModel: openModel, openCustomization: openCustomization)
+                           openDetails: tapPoki, openModel: openModel, openCustomization: nil)
                     .logStartupAppearance(.topBar)
             }
         }
@@ -1313,7 +1313,7 @@ struct MessageListHeader: View {
     var dark: Bool
     /// The model answering, under the name (the chat); nil on the voice page.
     var subtitle: String? = nil
-    var title: String = "Poki"
+    var title: String = "Ishoki"
     var back: (() -> Void)? = nil
     /// Settings › Models, for the menu's Add Model.
     var openModel: () -> Void = {}
@@ -2298,7 +2298,7 @@ struct ComposerInputView: View {
                     if running {
                         // How far the task is; a short arc from the start, so it reads as a ring.
                         Circle().trim(from: 0, to: max(0.06, min(progress ?? 0.06, 1)))
-                            .stroke(Tint.blue, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .stroke(Color(.systemGray), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                             .rotationEffect(.degrees(-90)).padding(1.5)
                             .animation(.easeInOut(duration: 0.4), value: progress)
                     }

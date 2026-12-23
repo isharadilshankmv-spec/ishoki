@@ -164,7 +164,7 @@ final class TalkActivity {
                     activityLoss = self.lostActivity(session: sessionNumber)
                     self.voice.stop(immediately: true)
                 }
-                AppLog.shared.add("voice", "Poki Voice: Live Activity ready before capture")
+                AppLog.shared.add("voice", "Ishoki Voice: Live Activity ready before capture")
                 return true
             }
         )
@@ -211,7 +211,7 @@ final class TalkActivity {
             return stopAndSync(startedSession, outcome: lostActivity(session: startedSession))
         }
         guard voice.ensureBackgroundAudioActive(session: startedSession) else {
-            return stopAndSync(startedSession, log: "Poki Voice: background audio inactive after connecting", outcome: .microphoneUnavailable)
+            return stopAndSync(startedSession, log: "Ishoki Voice: background audio inactive after connecting", outcome: .microphoneUnavailable)
         }
         return .started
     }

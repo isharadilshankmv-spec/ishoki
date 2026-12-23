@@ -16,10 +16,10 @@ struct ReconnectPokiIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> {
         guard let app = AskPoki.app, !app.computerPrepared else {
-            AppLog.shared.add("loopback", "reconnect from a shortcut: Poki was not ready")
+            AppLog.shared.add("loopback", "reconnect from a shortcut: Ishoki was not ready")
             return .result(value: false)
         }
-        let connected = await HistoryCollector.shared.reconnect(app, by: "the Reconnect Poki action")
+        let connected = await HistoryCollector.shared.reconnect(app, by: "the Reconnect Ishoki action")
         return .result(value: connected)
     }
 }

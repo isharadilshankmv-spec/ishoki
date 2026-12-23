@@ -45,15 +45,15 @@ enum MacForwardError: Error, Equatable, Sendable {
         case .invalidEndpoint(let detail):
             return "error: The paired Mac address is invalid (\(detail)). Nothing ran on the Mac."
         case .localNetworkDenied(let host):
-            return "error: Local Network access is off for Poki, so Poki could not reach the paired Mac at \(host). Nothing ran on the Mac. Ask the user to enable Local Network for Poki in iOS Settings."
+            return "error: Local Network access is off for Ishoki, so Ishoki could not reach the paired Mac at \(host). Nothing ran on the Mac. Ask the user to enable Local Network for Ishoki in iOS Settings."
         case .unreachable(let host, let detail):
-            return "error: Could not connect to the paired Mac at \(host) (\(detail)). Check that the Mac service is running and both devices are on the same network. Tell the user honestly that Poki could not connect to the Mac; do not claim success and do not retry other addresses."
+            return "error: Could not connect to the paired Mac at \(host) (\(detail)). Check that the Mac service is running and both devices are on the same network. Tell the user honestly that Ishoki could not connect to the Mac; do not claim success and do not retry other addresses."
         case .unauthorized(let host):
             return "error: The paired Mac at \(host) rejected authorization (HTTP 401: invalid or revoked token). Nothing ran on the Mac. Tell the user honestly that the Mac is unauthorized and needs re-pairing; do not claim success."
         case .forbidden(let host):
             return "error: The paired Mac at \(host) refused the request (HTTP 403). Nothing ran on the Mac. Tell the user honestly."
         case .redirectBlocked(let host):
-            return "error: The paired Mac at \(host) returned an HTTP redirect, which Poki blocks. Nothing ran on the Mac. Tell the user honestly."
+            return "error: The paired Mac at \(host) returned an HTTP redirect, which Ishoki blocks. Nothing ran on the Mac. Tell the user honestly."
         case .httpStatus(let host, let code, let message):
             return "error: The paired Mac at \(host) returned HTTP \(code): \(message). Tell the user honestly that the Mac request failed."
         case .protocolError(let detail):
@@ -314,7 +314,7 @@ final class MacForwardClient: Sendable {
             "params": [
                 "protocolVersion": MacForwardWire.protocolVersion,
                 "capabilities": [String: Any](),
-                "clientInfo": ["name": "Poki", "version": "0.1.0"],
+                "clientInfo": ["name": "Ishoki", "version": "0.1.0"],
             ],
         ]
         let (initData, initHTTP) = try await postJSONRPC(

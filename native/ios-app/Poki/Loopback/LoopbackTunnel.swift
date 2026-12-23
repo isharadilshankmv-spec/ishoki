@@ -204,7 +204,7 @@ final class LoopbackTunnel {
         // the user too. For the first the retry stands; for the second nothing is queued anyway.
         if let at = stoppedByAppAt, Date().timeIntervalSince(at) < 5 {
             stoppedByAppAt = nil
-            AppLog.shared.add("loopback", "local VPN: stopped by Poki itself; the retry stands")
+            AppLog.shared.add("loopback", "local VPN: stopped by Ishoki itself; the retry stands")
             return
         }
         AppLog.shared.add("loopback", "local VPN: ended on purpose (turned off in Settings, or another VPN took over); not reconnecting")

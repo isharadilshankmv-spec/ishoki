@@ -82,8 +82,8 @@ enum SensesAsk {
         }
         guard !text.isEmpty else { return nil }
         let instructions = """
-        You answer a person's own question about what their assistant Poki knows about them, from \
-        their notes, the habits Poki inferred, and summaries of their iPhone use. Answer in the \
+        You answer a person's own question about what their assistant Ishoki knows about them, from \
+        their notes, the habits Ishoki inferred, and summaries of their iPhone use. Answer in the \
         language of the question, in at most 5 plain sentences, addressing them as "you". Say when \
         something is inferred rather than something they said. If nothing below answers it, say so \
         in one sentence.

@@ -752,7 +752,7 @@ impl Target {
                     device = Device::open(self.address, &mut pairing, OPEN_WITHIN).await?;
                     if crate::ddi::mounted(&device) { break; }
                     if tries >= 3 {
-                        return Err(failed.unwrap_or_else(|| Failure::new("the developer disk image was installed but its services did not appear").fix("Restart the phone, then open Poki again.")));
+                        return Err(failed.unwrap_or_else(|| Failure::new("the developer disk image was installed but its services did not appear").fix("Restart the phone, then open Ishoki again.")));
                     }
                     tries += 1;
                     drop(device);

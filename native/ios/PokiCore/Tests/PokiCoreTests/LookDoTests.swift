@@ -27,7 +27,7 @@ final class LookDoTests: XCTestCase {
         XCTAssertFalse(read.isError, read.text)
         XCTAssertNotNil(read.jpeg)
         XCTAssertEqual(read.splitView?.app, "com.apple.Preferences")
-        XCTAssertTrue(read.text.contains("Poki is on the right"), read.text)
+        XCTAssertTrue(read.text.contains("Ishoki is on the right"), read.text)
         XCTAssertTrue(read.text.contains("469 px wide"), read.text)
         held.value = false
         _ = await core.call("do", ["actions": [["tap": [420, 300]]]], session: "chat-task")
@@ -60,7 +60,7 @@ final class LookDoTests: XCTestCase {
         XCTAssertFalse(read.isError, read.text)
         XCTAssertNotNil(read.jpeg)
         XCTAssertEqual(read.splitView?.side, "left")
-        XCTAssertTrue(read.text.contains("Poki is on the right"), read.text)
+        XCTAssertTrue(read.text.contains("Ishoki is on the right"), read.text)
         _ = await core.call("do", ["actions": [["tap": [100, 100]]]], session: "chat-task")
         XCTAssertEqual(wda.bodies("POST /wda/tap").count, 1)
     }
@@ -2889,7 +2889,7 @@ final class LookDoTests: XCTestCase {
         wda.set("GET /source") { _ in
             (200, ["value": ["type": "XCUIElementTypeApplication", "label": "Clock", "rect": ["x": 0, "y": 0, "width": 402, "height": 874], "children": [
                 // Top-center Live Activity pill inside Dynamic Island cutout -> excluded from listable.
-                ["type": "XCUIElementTypeOther", "label": "Poki Live Activity", "rect": ["x": 120, "y": 12, "width": 162, "height": 37]],
+                ["type": "XCUIElementTypeOther", "label": "Ishoki Live Activity", "rect": ["x": 120, "y": 12, "width": 162, "height": 37]],
                 // Top-left Edit button (outside horizontal Dynamic Island cutout) -> listed & tappable.
                 ["type": "XCUIElementTypeButton", "label": "Edit", "rect": ["x": 16, "y": 18, "width": 56, "height": 36]],
                 // Top-right Add Alarm "+" button in nav bar -> listed & tappable.
@@ -2902,7 +2902,7 @@ final class LookDoTests: XCTestCase {
 
         let look = await core.callTool("look", arguments: #"{"light":true,"picture":false}"#, localTask: "owner-voice")
         XCTAssertFalse(look.isError, look.text)
-        XCTAssertFalse(look.text.contains("Poki Live Activity"), "Dynamic Island Live Activity must never be listed: \(look.text)")
+        XCTAssertFalse(look.text.contains("Ishoki Live Activity"), "Dynamic Island Live Activity must never be listed: \(look.text)")
         XCTAssertTrue(look.text.contains("\"Edit\""), "Top-left corner button must stay listed: \(look.text)")
         XCTAssertTrue(look.text.contains("\"Add\""), "Top-right '+' button must stay listed: \(look.text)")
 
@@ -2956,8 +2956,8 @@ final class LookDoTests: XCTestCase {
         let silentClear = await stayCore.finishTask(switching: false, localTask: "owner-voice")
         XCTAssertNil(silentClear)
         let idleReturn = await stayCore.finishTask(ifNoLocalWorkspace: true)
-        XCTAssertNil(idleReturn, "Idle standby after Fast Voice must not return to Poki once origin was cleared")
-        XCTAssertEqual(activatedBundles.value, ["com.example.thirdparty"], "Poki must never be re-activated on idle standby")
+        XCTAssertNil(idleReturn, "Idle standby after Fast Voice must not return to Ishoki once origin was cleared")
+        XCTAssertEqual(activatedBundles.value, ["com.example.thirdparty"], "Ishoki must never be re-activated on idle standby")
     }
 
     func testStreamContinuePreservesAutomationReadyReferencesAndGuardsSameNameDifferentIDCoordsAndTypeRef() async throws {
@@ -3293,7 +3293,7 @@ final class LookDoTests: XCTestCase {
             host.state.value = .running
             inPoki.value = true
             let pokiLook = await core.fastVoiceTool("look", arguments: #"{"light":true,"picture":false}"#)
-            XCTAssertTrue(pokiLook.text.contains("Poki is in front"), pokiLook.text)
+            XCTAssertTrue(pokiLook.text.contains("Ishoki is in front"), pokiLook.text)
             let pokiTap = await core.fastVoiceTool("do", arguments: #"{"actions":[{"tap":[100,200]}],"light":true,"picture":false}"#)
             XCTAssertTrue(pokiTap.isError && pokiTap.text.contains(CoreConfig.ownAppRefusal), pokiTap.text)
 
@@ -3463,7 +3463,7 @@ final class LookDoTests: XCTestCase {
                 headers: ["mcp-session-id": mcpSession],
                 body: mcpSpoofReq.serialized()
             ))
-            XCTAssertTrue(mcpSpoof.body.contains("approval_required"), "External MCP JSON must never bypass Poki Approvals: \(mcpSpoof.body)")
+            XCTAssertTrue(mcpSpoof.body.contains("approval_required"), "External MCP JSON must never bypass Ishoki Approvals: \(mcpSpoof.body)")
             XCTAssertNotNil(core.pendingApproval)
             XCTAssertTrue(wda.bodies("POST /wda/tap").isEmpty)
             if let id = core.pendingApproval?.id { core.resolveApproval(id: id, approved: false) }
@@ -3471,7 +3471,7 @@ final class LookDoTests: XCTestCase {
             // 3b. Local Chat / Scheduled task (`callTool`), even when passing localTask "owner-fast-voice" + spoofed JSON.
             _ = await core.callTool("look", arguments: #"{"picture":false}"#, localTask: "owner-fast-voice")
             let chatSpoof = await core.callTool("do", arguments: spoofedArgs.serialized(), localTask: "owner-fast-voice")
-            XCTAssertTrue(chatSpoof.text.contains("approval_required"), "callTool must never bypass Poki Approvals even with spoofed flags: \(chatSpoof.text)")
+            XCTAssertTrue(chatSpoof.text.contains("approval_required"), "callTool must never bypass Ishoki Approvals even with spoofed flags: \(chatSpoof.text)")
             XCTAssertNotNil(core.pendingApproval)
             XCTAssertTrue(wda.bodies("POST /wda/tap").isEmpty)
             if let id = core.pendingApproval?.id { core.resolveApproval(id: id, approved: false) }
@@ -3479,7 +3479,7 @@ final class LookDoTests: XCTestCase {
             // 3c. Standard Voice (`tool`) with spoofed JSON must still trigger Poki Approvals.
             _ = await core.tool("look", arguments: #"{"picture":false}"#)
             let voiceSpoof = await core.tool("do", arguments: spoofedArgs.serialized())
-            XCTAssertTrue(voiceSpoof.text.contains("approval_required"), "Standard Voice must never bypass Poki Approvals via JSON flags: \(voiceSpoof.text)")
+            XCTAssertTrue(voiceSpoof.text.contains("approval_required"), "Standard Voice must never bypass Ishoki Approvals via JSON flags: \(voiceSpoof.text)")
             XCTAssertNotNil(core.pendingApproval)
             XCTAssertTrue(wda.bodies("POST /wda/tap").isEmpty)
         }
@@ -4217,7 +4217,7 @@ final class TextRecognitionTests: XCTestCase {
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let font = CTFontCreateWithName("Helvetica" as CFString, 64, nil)
-        let text = NSAttributedString(string: "Poki 13", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1)])
+        let text = NSAttributedString(string: "Ishoki 13", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0, green: 0, blue: 0, alpha: 1)])
         context.textPosition = CGPoint(x: 40, y: 200) // near the top: CoreGraphics counts from the bottom
         CTLineDraw(CTLineCreateWithAttributedString(text), context)
         let image = context.makeImage()!

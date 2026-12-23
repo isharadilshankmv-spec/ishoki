@@ -6,25 +6,25 @@ import SwiftUI
 
 /// Poki's brand colours, used by the app's screens.
 enum Brand {
-    static let blue = Color(red: 0x20 / 255, green: 0x84 / 255, blue: 0xFD / 255)
+    static let blue = Color(red: 0x0C / 255, green: 0x64 / 255, blue: 0xC1 / 255)
 }
 
 /// The website's colours (poki-site, ESP-139's token table and its final boards 01 to 05): the one
 /// table the app's screens and the Live Activity both draw with.
 enum Site {
     /// Exact design board tokens for the Live Activity (ESP-139 board 02 and ESP-171).
-    static let boardBlue = Color(hex: 0x0077FD)
-    static let boardInk = Color(hex: 0x0060D8)
+    static let boardBlue = Color(hex: 0x1C1C1E)
+    static let boardInk = Color(hex: 0x0B0B0B)
 
     #if POKI_APP
-    /// The system's blue in the app's screens.
-    static let blue = Color(.systemBlue)
+    /// The app's accent in the app's screens (the companion app's link blue).
+    static let blue = Color.accentColor
     #else
-    static let blue = Color(hex: 0x0077FD)
+    static let blue = Color(hex: 0x459FFE)
     #endif
-    static let sky = Color(hex: 0x5AA7FF)
-    /// The page in dark mode (the docs site's blue); the boards draw light mode only.
-    static let night = Color(hex: 0x0A2F6B)
+    static let sky = Color(hex: 0x459FFE)
+    /// The page in dark mode.
+    static let night = Color(hex: 0x141414)
     #if POKI_APP
     // The app's screens use the system's own colours, light and dark (grouped backgrounds, labels,
     // separators); only the Live Activity keeps the website's palette below.
@@ -45,8 +45,8 @@ enum Site {
     static let okInk = Color(.systemGreen)
     static let danger = Color(.systemRed)
     #else
-    /// Blue text on white: the text of a white capsule button.
-    static let ink = Color(hex: 0x0060D8)
+    /// Ink on white: the text of a white capsule button.
+    static let ink = Color(hex: 0x0B0B0B)
     static let ok = Color(hex: 0x5BE37A)
     static let bad = Color(hex: 0xFF5F57)
     /// White text on blue, second and third level (--site-c3, --site-c4).
@@ -63,7 +63,7 @@ enum Site {
     static let text3 = Color(hex: 0x8A8A8E)
     static let hair = Color(hex: 0xE0E1E9)
     /// Light blue: tags, secondary buttons and the countdown on white.
-    static let tint = Color(hex: 0xE5F1FF)
+    static let tint = Color(hex: 0xEFEFEF)
     /// Green and red text on white.
     static let okInk = Color(hex: 0x12A150)
     static let danger = Color(hex: 0xD93A32)
@@ -135,7 +135,7 @@ struct ActivityTheme {
         quiet: Self.secondary, accent: Site.sky, approval: Site.sky, done: Site.sky,
         problem: Self.red, reason: Self.secondary, buttonFill: .white.opacity(0.22),
         segmentDone: Site.sky, segmentFailed: Self.red, track: .white.opacity(0.20),
-        primaryFill: Site.boardBlue, primaryText: .white, rim: .black.opacity(0.70))
+        primaryFill: .white, primaryText: .black, rim: .black.opacity(0.70))
     /// The system's secondary label on black, and its red in dark.
     static let secondary = Color(red: 235 / 255, green: 235 / 255, blue: 245 / 255).opacity(0.6)
     static let red = Color(hex: 0xFF453A)
@@ -150,16 +150,13 @@ struct ActivityTheme {
     /// The edge of the screenshot on the blue card.
     var glassEdge = Color.white.opacity(0.28)
     /// The island's outline, always: the system draws it only over a dark background.
-    var outline = Site.boardBlue
+    var outline = Color(hex: 0x48484A)
 
     /// Allo for English (Rounded for the lines that lead, Text for the ones under them); the system
     /// font for Chinese. With a custom font the Lock Screen and the island laid Chinese lines out
     /// narrower than they drew them, cutting off their ends (seen with Geist on the iPhone 17 Pro
     /// simulator).
-    static var usesAllo: Bool {
-        let lang = AppLocalization.language
-        return lang.hasPrefix("en")
-    }
+    static var usesAllo: Bool { false }
     private static func font(_ face: Typeface.Face, _ weight: Font.Weight, _ size: CGFloat) -> Font {
         usesAllo ? .custom(Typeface.name(face, weight), size: size) : .system(size: size, weight: weight)
     }

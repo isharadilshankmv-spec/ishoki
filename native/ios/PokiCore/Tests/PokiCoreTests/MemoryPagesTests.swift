@@ -205,8 +205,8 @@ final class MemoryPagesTests: XCTestCase {
         let old = """
         {"schema":"poki.agent-backup/2","skills":[],"runs":[],"notes":[
          {"id":"a1","text":"Mom is Mama in Contacts","by":"owner","at":"2026-11-01T10:00:00Z","locked":true},
-         {"id":"b2","text":"Sends voice notes to Mom","by":"Poki","at":"2026-11-02T10:00:00Z","app":"com.tencent.xin"},
-         {"id":"c3","text":"Answers in English","by":"Poki","at":"2026-11-03T10:00:00Z"}]}
+         {"id":"b2","text":"Sends voice notes to Mom","by":"Ishoki","at":"2026-11-02T10:00:00Z","app":"com.tencent.xin"},
+         {"id":"c3","text":"Answers in English","by":"Ishoki","at":"2026-11-03T10:00:00Z"}]}
         """
         let file = try SkillStore.decoder.decode(MemoryFile.self, from: Data(old.utf8))
         XCTAssertEqual(file.pages.map(\.app), [nil, wechat])

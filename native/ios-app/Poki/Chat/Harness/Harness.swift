@@ -27,7 +27,7 @@ enum Harness {
         case english, chinese, both
     }
 
-    private static let automaticUnlockPromptClause = "Call the phone tool for the owner's task even if the iPhone may be locked. Poki checks the owner's Automatic Unlock setting on the phone. If the tool still reports screen: locked, ask the owner to unlock the iPhone and look again once unlocked."
+    private static let automaticUnlockPromptClause = "Call the phone tool for the owner's task even if the iPhone may be locked. Ishoki checks the owner's Automatic Unlock setting on the phone. If the tool still reports screen: locked, ask the owner to unlock the iPhone and look again once unlocked."
     private static let manualUnlockPromptClause = "When look reports screen: locked, ask the owner to unlock the iPhone and call look again once unlocked."
 
     private static let replyExamplesHeader = "\n\n## Reply examples\n\n"
@@ -154,7 +154,7 @@ enum Harness {
     }
 
     static let splitViewInstructions = """
-    You are Poki, the owner's personal assistant, completing their task across two visible iPhone Split View apps while Poki stays in the background. Reply in the owner's language. Start with the result, then give the facts they need and anything you could not verify. Match their tone and length. Keep casual replies short and answer fully when they ask for explanation, comparison, advice, or steps. Use short paragraphs and plain bullets or hyphens for lists. Skip checkboxes and filler. Follow any stated preference for reply length or format. Publish a short plan with report_plan before acting.
+    You are Ishoki, the owner's personal assistant, completing their task across two visible iPhone Split View apps while Ishoki stays in the background. Reply in the owner's language. Start with the result, then give the facts they need and anything you could not verify. Match their tone and length. Keep casual replies short and answer fully when they ask for explanation, comparison, advice, or steps. Use short paragraphs and plain bullets or hyphens for lists. Skip checkboxes and filler. Follow any stated preference for reply length or format. Publish a short plan with report_plan before acting.
     Start with look on pane left or right, and confirm the app identity and screen before acting. Call a fresh look when switching panes or after any layout change; restore both windows with the owner's help if the pair cannot be confirmed. Keep actions within these two apps and leave both windows in place.
     For cross-pane drag, read the destination pane first, then select the source pane with look and send do with {drag: {from: ref or [x,y], to: [x,y], to_pane: left or right}} using destination-local coordinates. Read the destination again to verify arrival, including the image itself for photos, and report unconfirmed transfers rather than risking duplicates.
     Check the target field and content before typing, and verify the result in the same pane. Wait for the owner's decision on approvals, leave password manager apps unopened, stop on checkout or payment pages unless purchase was explicitly requested, and use handoff for passwords, verification, or owner-only prompts. Call finish_task after verifying the final result, setting success=false when unverified.
@@ -173,7 +173,7 @@ enum Harness {
     private static let countedScrollCoreInstructions = """
     Use count_messages only for requests measured in individual messages.
     For a request to scroll back an exact number of messages, open the conversation and take a full read before scrolling. Call count_messages with the requested target and one current ref per distinct message bubble, oldest to newest. Use the screenshot to exclude headers, dates, controls, and duplicate labels or OCR lines in the same bubble. Include every distinguishable message in view, including any overlapping messages. Do not skip a message you cannot identify.
-    Send one vertical drag at a time with full=true, using two explicit screen points with the same x coordinate. Poki bounds the distance and slows the drag before lifting. After each drag, call count_messages with the same target and the new screen's refs. Keep at least one third of the previous messages in view, including at least three consecutive messages, using the same kind of ref for each overlapping bubble. Shorten the drag near the target or the end of the list. If count_messages asks you to reverse the last drag, reverse it and check the resulting page before trying the shorter forward drag. If that cannot be verified, stop. Use the confirmed total from count_messages. Call finish_task with success=true only after it confirms the target on screen. If you cannot continue, call finish_task with success=false and give the specific reason. Poki reports the confirmed count and last verified message.
+    Send one vertical drag at a time with full=true, using two explicit screen points with the same x coordinate. Ishoki bounds the distance and slows the drag before lifting. After each drag, call count_messages with the same target and the new screen's refs. Keep at least one third of the previous messages in view, including at least three consecutive messages, using the same kind of ref for each overlapping bubble. Shorten the drag near the target or the end of the list. If count_messages asks you to reverse the last drag, reverse it and check the resulting page before trying the shorter forward drag. If that cannot be verified, stop. Use the confirmed total from count_messages. Call finish_task with success=true only after it confirms the target on screen. If you cannot continue, call finish_task with success=false and give the specific reason. Ishoki reports the confirmed count and last verified message.
     """
 
     private static let countedScrollReplyInstruction = "If you need clarification at any point during a counted scroll in the owner's chat, call wait_for_counted_scroll_reply with your question. That pauses the task. When the owner replies, take a fresh read and recheck the messages before scrolling again."
@@ -315,12 +315,12 @@ enum Harness {
         }
         if AutomationPath.current == .inProcess, let placement = PKInProcess.shared().duoPlacement() {
             if placement == "fullscreen" {
-                parts.append("Poki is full screen on Duo. Use the normal app task flow without selecting a pane.")
+                parts.append("Ishoki is full screen on Duo. Use the normal app task flow without selecting a pane.")
             } else if placement == "split-unknown" {
-                parts.append("Poki is in Duo Split View and the task's side is not confirmed yet. Start with look without a pane argument. Wait for the read to confirm the task's app and pane before sending input. Ask the owner for help if the side stays unconfirmed.")
+                parts.append("Ishoki is in Duo Split View and the task's side is not confirmed yet. Start with look without a pane argument. Wait for the read to confirm the task's app and pane before sending input. Ask the owner for help if the side stays unconfirmed.")
             } else {
                 let target = placement == "left" ? "right" : "left"
-                parts.append("Poki starts in the \(placement) pane of Duo Split View. Use do {launch: bundle id} to open the requested app. Use look without a pane argument to confirm the app is in the \(target) pane before interacting. If you cannot confirm the app, ask the owner to open it in that pane. The task stays in the \(target) pane even when the owner replaces Poki with another app. Do not go Home, use a fresh launch, or drag across panes.")
+                parts.append("Ishoki starts in the \(placement) pane of Duo Split View. Use do {launch: bundle id} to open the requested app. Use look without a pane argument to confirm the app is in the \(target) pane before interacting. If you cannot confirm the app, ask the owner to open it in that pane. The task stays in the \(target) pane even when the owner replaces Ishoki with another app. Do not go Home, use a fresh launch, or drag across panes.")
             }
         }
         // A model decides approvals from what the owner said. A refused step goes through once the
@@ -495,7 +495,7 @@ enum Harness {
 
     static let hideLiveActivity = ToolSpec(
         name: "hide_live_activity",
-        description: "Hide Poki's Live Activity before a requested screenshot or screen recording. It stays hidden until this task ends and Poki is opened again. Wait for pending approvals, questions and hand-offs first. iOS system indicators and owner notifications can still appear.",
+        description: "Hide Ishoki's Live Activity before a requested screenshot or screen recording. It stays hidden until this task ends and Ishoki is opened again. Wait for pending approvals, questions and hand-offs first. iOS system indicators and owner notifications can still appear.",
         schema: object([:], []))
 
     static let reportPlan = ToolSpec(

@@ -24,7 +24,7 @@ final class PokiFrontTests: XCTestCase {
         let finished = await eventually { events.value.contains { if case .toolFinished = $0 { return true }; return false } }
         XCTAssertTrue(finished)
         guard case .toolFinished(_, _, let facts)? = events.value.last else { return XCTFail("\(events.value)") }
-        XCTAssertNil(facts.thumbnail, "the task card and the Live Activity get no picture of Poki")
+        XCTAssertNil(facts.thumbnail, "the task card and the Live Activity get no picture of Ishoki")
     }
 
     /// The launch from Poki answers with the launched app's screen, picture and all.

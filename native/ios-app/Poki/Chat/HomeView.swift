@@ -115,7 +115,7 @@ struct PokiPicture: View {
         PokiPortrait(mood: mood, side: HomeMotion.homeAvatar, pokes: pokes)
             .scaleEffect(side / HomeMotion.homeAvatar)
             .frame(width: side, height: side)
-            .shadow(color: dark ? Color(hex: 0x3C8DFF).opacity(0.35) : Color(hex: 0x0177FD).opacity(0.18), radius: dark ? 8 : 7, y: 4)
+            .shadow(color: dark ? Color.white.opacity(0.10) : Color.black.opacity(0.16), radius: dark ? 8 : 7, y: 4)
     }
 }
 
@@ -163,7 +163,7 @@ struct PokiFlight: View {
                     if home {
                         PokiMenu(openModel: openModel, tapped: tap, openCustomization: openCustomization,
                                  anchor: .below(),
-                                 accessibilityLabel: "Poki, " + PokiStatusCopy.word(status),
+                                 accessibilityLabel: "Ishoki, " + PokiStatusCopy.word(status),
                                  accessibilityIdentifier: "home.poki") {
                             Color.clear.frame(width: side, height: side).contentShape(.circle)
                         }
@@ -222,11 +222,11 @@ struct PokiHead: View {
                     // not, on iOS 27) and opening it here also retires the hint on the home page.
                     PokiMenu(openModel: openModel, tapped: openDetails, openCustomization: openCustomization,
                              anchor: .below(spacing: 6),
-                             accessibilityLabel: "Poki, " + PokiStatusCopy.word(status),
+                             accessibilityLabel: "Ishoki, " + PokiStatusCopy.word(status),
                              accessibilityIdentifier: "chat.header.details") {
                         // The chevron says the name opens a menu, as a title menu does in the system's apps.
                         HStack(spacing: 3) {
-                            Text(verbatim: "Poki")
+                            Text(verbatim: "Ishoki")
                                 .font(.allo(.caption, .semibold)).foregroundStyle(Color(.label))
                             Image(systemName: "chevron.down")
                                 .font(.caption2.weight(.bold)).imageScale(.small)
@@ -237,7 +237,7 @@ struct PokiHead: View {
                     }
                     .glassSurface(in: Capsule())
                     .glassAppearing()
-                    .accessibilityShowsLargeContentViewer { Text(verbatim: "Poki") }
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: "Ishoki") }
                 }
             }
             .frame(minHeight: 24)
@@ -339,7 +339,7 @@ struct UpdatePill: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Tint.blue)
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Tint.blueText)
                 Text("Update Available").foregroundStyle(Color(.label))
             }
             .font(.allo(.subheadline, .medium))

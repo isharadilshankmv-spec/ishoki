@@ -122,6 +122,8 @@ final class LiveCore: CoreSession {
         core.clearTaskScreenshots(localTask: localTask)
     }
     func finishTask(session: String) async -> String? { await core.finishTask(session: session) }
+    /// Locks the iPhone again after a handed-over task that Automatic Unlock opened it for.
+    func lockPhone() async -> Bool { await core.lockPhone() }
 
     private static func map(_ event: CoreEvent) -> ShellEvent {
         switch event {
@@ -167,6 +169,7 @@ final class AppCoreHost: CoreHost, @unchecked Sendable {
     private var retry: (@Sendable () -> Void)?
     private var autoUnlock: (@Sendable (Double) async -> AutoUnlockOutcome)?
     private var fastVoiceAutoUnlock: (@Sendable (Double) async -> AutoUnlockOutcome)?
+    private var agentAutoUnlock: (@Sendable (Double) async -> AutoUnlockOutcome)?
     private var automationEpoch = PhoneOperationCancellation()
 
     var automationCancellation: PhoneOperationCancellation? { lock.withLock { automationEpoch } }
@@ -215,6 +218,13 @@ final class AppCoreHost: CoreHost, @unchecked Sendable {
             await MainActor.run { AppLog.shared.add("auto-unlock", "fast voice request skipped: no handler registered") }
             return .skipped
         }
+        return await unlock(timeout)
+    }
+    func onAgentAutoUnlock(_ action: @escaping @Sendable (Double) async -> AutoUnlockOutcome) { lock.withLock { agentAutoUnlock = action } }
+    /// An outside agent's own step found the iPhone locked: the app answers by the owner's setting for agents.
+    func unlockForAgentTask(timeout: Double) async -> AutoUnlockOutcome {
+        guard !PhoneOperationCancellation.stopped else { return .failed }
+        guard let unlock = lock.withLock({ agentAutoUnlock }) else { return .skipped }
         return await unlock(timeout)
     }
     /// A tool call found automation failed or not open yet: the app may try again (the in-process session, ESP-152).

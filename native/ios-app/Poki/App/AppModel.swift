@@ -572,6 +572,9 @@ final class AppModel {
             host.onFastVoiceAutoUnlock { [weak self] timeout in
                 await self?.unlockForLocalTask(timeout: timeout, forFastVoice: true) ?? .skipped
             }
+            host.onAgentAutoUnlock { [weak self] timeout in
+                await self?.unlockForLocalTask(timeout: timeout, forAgent: true) ?? .skipped
+            }
             log.add("auto-unlock", "handler registered for \(automationPath.rawValue)")
         } else {
             log.add("auto-unlock", transport != nil ? "handler not registered for custom transport" : "handler not registered on this device")
@@ -680,7 +683,7 @@ final class AppModel {
         // the owner never turned Poki on or off): Poki turns on by itself, so it does not stand at Off.
         if !computerPrepared, resolvedStorage.defaults.object(forKey: "wantsOn") == nil, FileManager.default.fileExists(atPath: SelfSigner.handedIdentity.path) {
             wantsOn = true
-            log.add("session", "installed by Poki Setup: Poki turns on by itself")
+            log.add("session", "installed by Poki Setup: Ishoki turns on by itself")
         }
         // The installer on the Mac reads the hello and may leave a sealed model key while Poki is in front.
         handoffTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -718,14 +721,40 @@ final class AppModel {
         if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
     }
 
-    private func unlockForLocalTask(timeout: Double, forFastVoice: Bool = false) async -> AutoUnlockOutcome {
+    /// Automatic Unlock opened the iPhone for a task an agent handed over (Web Control, ask_poki): it is
+    /// locked again when that task ends.
+    private var unlockedForHandedTask = false
+
+    /// A handed-over task ended. The phone goes back to locked when this task is what unlocked it.
+    func handedTaskEnded() async {
+        guard unlockedForHandedTask else { return }
+        unlockedForHandedTask = false
+        let locked = await core.lockPhone()
+        log.add("auto-unlock", locked ? "the handed-over task ended: the iPhone is locked again" : "the handed-over task ended, but the iPhone could not be locked again")
+    }
+
+    /// `forAgent`: the step came from an outside agent itself (a computer or connector the owner allowed).
+    /// That, and a task an agent handed over, unlock only when the owner turned on Unlock for Agents;
+    /// the tasks they start themselves never depend on it.
+    private func unlockForLocalTask(timeout: Double, forFastVoice: Bool = false, forAgent: Bool = false) async -> AutoUnlockOutcome {
         guard supportsAutoUnlock else { return .skipped }
+        let handedOver = !forFastVoice && ChatModel.delegatedBusy != nil
+        if forAgent || handedOver, !autoUnlock.forAgents {
+            log.add("auto-unlock", "lock detected: Unlock for Agents is off, so an agent's task does not unlock the iPhone")
+            return .skipped
+        }
+        let outcome = await unlockNow(timeout: timeout, forFastVoice: forFastVoice, forAgents: forAgent || handedOver)
+        if outcome == .unlocked, handedOver { unlockedForHandedTask = true }
+        return outcome
+    }
+
+    private func unlockNow(timeout: Double, forFastVoice: Bool, forAgents: Bool) async -> AutoUnlockOutcome {
         // Stop revokes the old task's scope. A new task can unlock before it wakes automation.
         guard !PhoneOperationCancellation.stopped else {
             log.add("auto-unlock", "lock detected: task stopped before unlocking")
             return .failed
         }
-        let normalTaskChecksClear = forFastVoice || (ChatModel.delegatedBusy == nil && approvals.isEmpty)
+        let normalTaskChecksClear = forFastVoice || ((forAgents || ChatModel.delegatedBusy == nil) && approvals.isEmpty)
         guard sessionOn, normalTaskChecksClear,
               !passcodeConfirmationPending, !InProcessWDA.automationDeclined else {
             log.add("auto-unlock", "lock detected: the current task cannot unlock the iPhone")
@@ -1087,7 +1116,7 @@ final class AppModel {
                 // Cancelled (or left) iOS's passcode screen: Poki does not open it again by itself.
                 if !ok, passcodeMissed {
                     InProcessWDA.gate.withLock { $0.declined = true }
-                    self.log.add("runner", "the passcode for automation was not entered: Poki will not ask again until it is turned on again")
+                    self.log.add("runner", "the passcode for automation was not entered: Ishoki will not ask again until it is turned on again")
                 }
                 self.inProcessSession = ok ? .open : passcodeMissed ? .passcodeMissed : .failed(code: "\(result["code"] ?? "unknown")", detail: detail)
                 if case .failed("open_poki_first", _) = self.inProcessSession, !self.inFront, self.voice.isOn {
@@ -1178,8 +1207,8 @@ final class AppModel {
             diskImage.notice()
         }
         scheduleHandoffTick()
-        warmInProcess("Poki came to the front")
-        openWhileInFront("Poki came to the front")
+        warmInProcess("Ishoki came to the front")
+        openWhileInFront("Ishoki came to the front")
         closeBecausePokiOpened()
         if let requestedAt = pendingLiveActivityReturnAt {
             pendingLiveActivityReturnAt = nil
@@ -1194,14 +1223,14 @@ final class AppModel {
         // the Live Activity comes back while Poki is on, so the next thing that needs the owner pops up.
         if sessionOn, !activity.isRunning {
             activity.start(deviceName: deviceName)
-            if activity.isRunning { log.add("activity", "Live Activity started again (Poki came to the front)") }
+            if activity.isRunning { log.add("activity", "Live Activity started again (Ishoki came to the front)") }
         }
         // Poki in front while an agent's step is under way: nobody opened it on purpose. A tap near the
         // top of the screen hit the expanded Dynamic Island (iOS opens the activity's app), or the agent
         // tapped the activity's own label in the tree. Logged so the phone log shows it; PokiCore sends
         // the agent back to the app it was in.
         if sessionOn, let step = stepUnderWay, Date().timeIntervalSince(step.started) < 20 {
-            log.add("app", "Poki came to the front during a step (\(step.summary)): a tap hit the Live Activity")
+            log.add("app", "Ishoki came to the front during a step (\(step.summary)): a tap hit the Live Activity")
         }
         turnOnIfWanted()
         if let step = guiding, isDone(step) { stopGuide() }
@@ -1262,14 +1291,14 @@ final class AppModel {
     /// The one thing to do for the local connection, for the person, as the installer says it.
     var loopbackSentence: String {
         if computerPrepared { return Self.preparationNeeded }
-        if tunnel.available { return "In Poki, open Setup > Connect to this iPhone and turn on Poki's own connection." }
+        if tunnel.available { return "In Ishoki, open Setup > Connect to this iPhone and turn on Ishoki's own connection." }
         guard let app = ProxyApps.all.first(where: \.isInstalled) else {
-            return "Install the free LocalDevVPN from the App Store and tap Connect in it. Another VPN app that can reach 10.7.0.1 also works, such as Karing, Surge, Loon or Shadowrocket: in Poki, open Setup > Connect to this iPhone and follow the line for it."
+            return "Install the free LocalDevVPN from the App Store and tap Connect in it. Another VPN app that can reach 10.7.0.1 also works, such as Karing, Surge, Loon or Shadowrocket: in Ishoki, open Setup > Connect to this iPhone and follow the line for it."
         }
         switch app.install {
-        case .url: return "In Poki, open Setup > Connect to this iPhone > \(app.name), tap Install, then confirm in \(app.name)."
+        case .url: return "In Ishoki, open Setup > Connect to this iPhone > \(app.name), tap Install, then confirm in \(app.name)."
         case .toggle(let setting): return "In \(app.name), set \(setting), and keep \(app.name) connected."
-        case .snippet: return "In Poki, open Setup > Connect to this iPhone > \(app.name) and add the lines it shows to \(app.name)."
+        case .snippet: return "In Ishoki, open Setup > Connect to this iPhone > \(app.name) and add the lines it shows to \(app.name)."
         case .appStore: return "In \(app.name), tap Connect, and keep \(app.name) connected."
         }
     }
@@ -1284,7 +1313,7 @@ final class AppModel {
         // The idle time counts from here: Poki in front was not idle (it stands by only away from it).
         if sessionOn { lastAgentActivity = max(lastAgentActivity, Date()) }
         !computerPrepared && ((sessionOn && !resting) || HistoryCapture.isEnabled) ? loopback.resume(every: 6) : loopback.pause()
-        if pairingUnderWay { log.add("pairing", "Poki in the background while pairing; keep-alive \(pairingKeepAlive.isOn ? "playing" : "off")") }
+        if pairingUnderWay { log.add("pairing", "Ishoki in the background while pairing; keep-alive \(pairingKeepAlive.isOn ? "playing" : "off")") }
     }
     private var inFront = true
     private var cameToFront = Date()
@@ -1295,7 +1324,7 @@ final class AppModel {
         // The Live Activity goes with the app; the pause below gives its end time to reach iOS.
         ActivityController.endAll(priority: .userInitiated)
         guard sessionOn else { Thread.sleep(forTimeInterval: 0.5); return }
-        log.add("app", "Poki is closing: ending the runner")
+        log.add("app", "Ishoki is closing: ending the runner")
         if automationPath == .inProcess { _ = automation.close() }
         launcher.stop()
         Thread.sleep(forTimeInterval: 2.5)
@@ -1446,7 +1475,7 @@ final class AppModel {
                 let code = (error as? SignerError)?.code
                 if code == "pairing" {
                     if self.pairingTrouble == nil { self.log.add("pairing", "check: refused: \(text)") }
-                    self.pairingTrouble = text.replacingOccurrences(of: " Pair again in Poki's setup.", with: "")
+                    self.pairingTrouble = text.replacingOccurrences(of: " Pair again in Ishoki's setup.", with: "")
                     return false
                 }
                 // iOS 27 and later take only a pairing made on the phone over the loopback: a lockdown
@@ -1666,7 +1695,7 @@ final class AppModel {
                 }
             }
         }
-        openWhileInFront("turned on with Poki in front")
+        openWhileInFront("turned on with Ishoki in front")
     }
 
     private func startSessionServices() {
@@ -1686,7 +1715,7 @@ final class AppModel {
 
     private func restIfUnused(now: Date) {
         guard sessionOn, !inFront, !resting, runnerPaused, now.timeIntervalSince(lastAgentActivity) >= 10,
-              activeRelay == nil, LocalComputers.trusted.isEmpty, connectionAsk == nil, !pairingUnderWay,
+              activeRelay == nil, LocalComputers.trusted.isEmpty, WebControl.shared.saved == nil, connectionAsk == nil, !pairingUnderWay,
               !background.historyHold, computerPrepared || !HistoryCapture.isEnabled, inProcessOpensInFlight == 0, !inProcessWarming,
               !chatTaskActive, !(AskPoki.app === self && AskPoki.chat?.running == true), !voice.isOn,
               stepUnderWay == nil, outsideAgentsAtWork.isEmpty, endingTasks == 0, !preparingCellularImage,
@@ -1716,7 +1745,7 @@ final class AppModel {
     private func exitAfterStop() {
         guard !Self.onSimulator, !sessionOn, !exitingAfterStop else { return }
         exitingAfterStop = true
-        log.add("session", "turned off: Poki exits, and opening it again starts the next task")
+        log.add("session", "turned off: Ishoki exits, and opening it again starts the next task")
         let content = UNMutableNotificationContent()
         content.title = AppLocalization.text(LocalizedStringResource("Open Poki Again to Start Another Task"))
         content.body = AppLocalization.text(LocalizedStringResource("Poki closed after you stopped it. Open it to turn it on again."))
@@ -1745,7 +1774,7 @@ final class AppModel {
     }
 
     private func relaunchForFreshSession() {
-        log.add("session", "turning on after the automation session was closed: Poki restarts so agents can see the screen")
+        log.add("session", "turning on after the automation session was closed: Ishoki restarts so agents can see the screen")
         wantsOn = true
         let content = UNMutableNotificationContent()
         content.title = AppLocalization.text(LocalizedStringResource("Tap to Open Poki"))
@@ -1836,7 +1865,7 @@ final class AppModel {
         background.stop()
         activity.end()
         sessionOn = false
-        if awaitingAuthorization { host.update(runner: .failed("Poki was turned off", fix: nil)) }
+        if awaitingAuthorization { host.update(runner: .failed("Ishoki was turned off", fix: nil)) }
         chatTaskActive = false
         endLiveActivityTaskGeneration()
         stepUnderWay = nil
@@ -1993,7 +2022,7 @@ final class AppModel {
             closeInProcess("standing by", keepingSession: !byOwner && idleSessionPolicy == .pauseAutomation)
             standBy(reason: reason)
             if awaitingAuthorization {
-                host.update(runner: .failed("Poki was stopped while waiting for automation authorization", fix: nil))
+                host.update(runner: .failed("Ishoki was stopped while waiting for automation authorization", fix: nil))
             }
             return
         }
@@ -2007,7 +2036,7 @@ final class AppModel {
         launcher.stop()
         standBy(reason: reason)
         if awaitingAuthorization {
-            host.update(runner: .failed("Poki was stopped while waiting for automation authorization", fix: nil))
+            host.update(runner: .failed("Ishoki was stopped while waiting for automation authorization", fix: nil))
         }
         confirmRunnerEnded()
     }
@@ -2155,8 +2184,8 @@ final class AppModel {
         guard automationPath == .inProcess, sessionOn, !runnerPaused, inProcessSession == .open, !inProcessWarming,
               !chatTaskActive, outsideAgentsAtWork.isEmpty, !voice.isOn,
               stepUnderWay == nil, approvals.isEmpty, !probeDriven, endingTasks == 0 else { return }
-        log.add("runner", "Poki is in front: closing the automation session at once; the banner goes with it")
-        closeInProcess("Poki in front", keepingSession: idleSessionPolicy == .pauseAutomation)
+        log.add("runner", "Ishoki is in front: closing the automation session at once; the banner goes with it")
+        closeInProcess("Ishoki in front", keepingSession: idleSessionPolicy == .pauseAutomation)
         standBy(reason: nil, keepingDone: true)
     }
 
@@ -2177,7 +2206,7 @@ final class AppModel {
     private func tellOwner(agentWasHere agent: String) {
         log.add("notice", "telling the owner that \(agent) used the iPhone")
         let content = UNMutableNotificationContent()
-        content.title = "Poki"
+        content.title = "Ishoki"
         content.body = AppLocalization.text(LocalizedStringResource("\(agent) used this iPhone through Poki. Open Poki to see what it did."))
         content.sound = .default
         content.interruptionLevel = .timeSensitive
@@ -2470,8 +2499,8 @@ final class AppModel {
             if loopback.cellularRefused {
                 let since = loopback.droppedAt.map { " since \(Self.clock.string(from: $0))" } ?? ""
                 return .starting(cellularNeedsWiFi
-                    ? "waiting for the local developer connection\(since): the phone has only cellular, and the developer disk image is not mounted. Mounting it (once after each iPhone restart) needs Wi-Fi. Ask the owner to connect to Wi-Fi; Poki carries on by itself"
-                    : "the phone has only cellular\(since): Poki is opening its own automation session on the mounted developer disk image. Call again in about 10 s; nothing is lost and no action is needed from you")
+                    ? "waiting for the local developer connection\(since): the phone has only cellular, and the developer disk image is not mounted. Mounting it (once after each iPhone restart) needs Wi-Fi. Ask the owner to connect to Wi-Fi; Ishoki carries on by itself"
+                    : "the phone has only cellular\(since): Ishoki is opening its own automation session on the mounted developer disk image. Call again in about 10 s; nothing is lost and no action is needed from you")
             }
             return .waitingForLoopback(since: loopback.droppedAt.map(Self.clock.string(from:)),
                                        tunnelWithoutAnswer: loopback.state == .noAnswer,
@@ -2813,16 +2842,16 @@ final class AppModel {
             return .init(text: "Wait for the owner to answer the pending approval, question or hand-off, then try again.", jpeg: nil, isError: true)
         }
         if case .external = task, !sessionOn || chatTaskActive || (AskPoki.app === self && AskPoki.chat?.running == true) {
-            return .init(text: "The phone session is off or Poki’s chat is using it.", jpeg: nil, isError: true)
+            return .init(text: "The phone session is off or Ishoki’s chat is using it.", jpeg: nil, isError: true)
         }
         if activity.captureOwner == nil { reopenedDuringTaskCleanup = false }
         switch await activity.hideForCapture(task: task) {
         case .hidden:
-            return .init(text: "Poki’s Live Activity is hidden until this task ends and Poki is opened again.", jpeg: nil, isError: false)
+            return .init(text: "Ishoki’s Live Activity is hidden until this task ends and Ishoki is opened again.", jpeg: nil, isError: false)
         case .ownedByAnotherTask:
             return .init(text: "Another task has already hidden the Live Activity. Wait for that task to end before requesting a new capture.", jpeg: nil, isError: true)
         case .dismissalUnconfirmed:
-            return .init(text: "iOS has not confirmed that Poki’s Live Activity is hidden. Retry before capturing.", jpeg: nil, isError: true)
+            return .init(text: "iOS has not confirmed that Ishoki’s Live Activity is hidden. Retry before capturing.", jpeg: nil, isError: true)
         }
     }
 
@@ -2977,7 +3006,7 @@ final class AppModel {
                     // Coming forward takes a moment after the return is answered.
                     try? await Task.sleep(for: .seconds(1.5))
                     guard let self, UIApplication.shared.applicationState != .active else { return }
-                    self.log.add("chat", "the task ended away from Poki: time-sensitive notification sent")
+                    self.log.add("chat", "the task ended away from Ishoki: time-sensitive notification sent")
                     // The result stays in Poki: a reply can hold what the task just read on the screen.
                     self.postReply(AppLocalization.text(LocalizedStringResource("The task has ended. Open Poki to see the result.")), timeSensitive: true)
                 }
@@ -2989,7 +3018,7 @@ final class AppModel {
     /// notification is where the owner reads it. A tap opens Poki.
     private func postReply(_ reply: String, timeSensitive: Bool = false) {
         let content = UNMutableNotificationContent()
-        content.title = "Poki"
+        content.title = "Ishoki"
         content.body = reply
         content.sound = .default
         if timeSensitive {
@@ -3032,7 +3061,7 @@ final class AppModel {
         }
         guard sessionOn else {
             let why = problem ?? "Poki is off."
-            return PokiCore.ToolAnswer(text: "not_sent: Poki could not turn on: \(why) Nothing was sent. Tell the owner what to fix.", jpeg: nil, isError: true)
+            return PokiCore.ToolAnswer(text: "not_sent: Ishoki could not turn on: \(why) Nothing was sent. Tell the owner what to fix.", jpeg: nil, isError: true)
         }
         lastAgentActivity = Date(); lastStepAt = Date()
         return await core.callTool(name, arguments: arguments, localSession: localSession, expectedApps: expectedApps, localTask: localTask, offeredMemoryIDs: offeredMemoryIDs, onActionSucceeded: onActionSucceeded)
@@ -3550,7 +3579,7 @@ final class AppModel {
         // Only a move inside Poki counts. iOS can take pages down while Poki is in the background
         // (the person is in Settings typing the code) or while it comes back; that is not leaving.
         guard inFront, UIApplication.shared.applicationState == .active, Date().timeIntervalSince(cameToFront) > 2 else {
-            log.add("pairing", "pairing page went away while Poki was not in front; the pairing goes on")
+            log.add("pairing", "pairing page went away while Ishoki was not in front; the pairing goes on")
             return
         }
         log.add("pairing", "cancelled: the pairing step was left")
@@ -3736,7 +3765,7 @@ final class AppModel {
         case .failed(let code, _) where loopback.cellularOnly:
             return (AppLocalization.text(LocalizedStringResource("Poki could not open its own automation session (\(code)). Connect to Wi-Fi and try again.")), false)
         case .failed(let code, _) where runner.loopbackHandshakeDropped == true:
-            return (AppLocalization.text(LocalizedStringResource("The loopback connection closed during the opening handshake, and Poki could not open its own automation session (\(code)). Check the loopback in Setup, then try again.")), true)
+            return (AppLocalization.text(LocalizedStringResource("The loopback connection closed during the opening handshake, and Ishoki could not open its own automation session (\(code)). Check the loopback in Setup, then try again.")), true)
         case .failed(let code, _):
             return (AppLocalization.text(LocalizedStringResource("Poki could not open its own automation session (\(code)), and the loopback refused the connection. Check the loopback in Setup, then try again.")), true)
         }

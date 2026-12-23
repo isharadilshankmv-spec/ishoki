@@ -133,7 +133,7 @@ private struct GlassButton: ViewModifier {
         if #available(iOS 26.0, *), !deferred, !GlassSwitch.forcedOff {
             if prominent { content.buttonStyle(.glassProminent) } else { content.buttonStyle(.glass) }
         } else if prominent {
-            content.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            content.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Tint.blue)
         } else {
             content.buttonStyle(.bordered).buttonBorderShape(.capsule)
         }

@@ -49,12 +49,12 @@ enum PokiMood: String, CaseIterable {
         case .done: Tint.green
         case .tripped, .cantReach: Tint.red
         case .paused: Color(.tertiaryLabel)
-        default: Tint.blue
+        default: Tint.blueText
         }
     }
 
     /// The image's own background: the bear sleeps on the night blue.
-    var ground: Color { self == .paused ? Tint.night : Tint.blue }
+    var ground: Color { self == .paused ? Tint.night : Tint.mascot }
 
     static func image(_ mood: PokiMood, small: Bool) -> UIImage? {
         UIImage(named: "\(small ? "PokiBearSmall" : "PokiBear")-\(mood.rawValue)")

@@ -70,8 +70,8 @@ enum WhatsNewCatalog {
                 symbol: "play.rectangle",
                 title: WhatsNewText(
                     en: "Ask While Watching Videos",
-                    zhHans: "边看视频边问 Poki",
-                    zhHant: "邊看影片邊問 Poki"
+                    zhHans: "边看视频边问 Ishoki",
+                    zhHant: "邊看影片邊問 Ishoki"
                 ),
                 summary: WhatsNewText(
                     en: "On iOS 27+, share your screen so live voice hears other apps and answers as you watch.",
@@ -116,7 +116,7 @@ enum WhatsNewCatalog {
                     zhHant: "任務卡片展示記憶與技能"
                 ),
                 summary: WhatsNewText(
-                    en: "Task cards show which memories and skills Poki used, learning accurately from successful runs.",
+                    en: "Task cards show which memories and skills Ishoki used, learning accurately from successful runs.",
                     zhHans: "任务卡片直标复用记忆与技能，越用越懂你的常用习惯。",
                     zhHant: "任務卡片直標複用記憶與技能，越用越懂你的常用習慣。"
                 )
@@ -144,9 +144,9 @@ enum WhatsNewCatalog {
                     zhHant: "全新引導與頭像選單"
                 ),
                 summary: WhatsNewText(
-                    en: "Cleaner onboarding, plus a native avatar menu to switch models, approvals, and outfits.",
-                    zhHans: "首次配置更直观，点首页小熊即可快切模型、确认方式与装扮。",
-                    zhHant: "首次設定更直覺，點首頁小熊即可快切模型、確認方式與裝扮。"
+                    en: "Cleaner onboarding, plus a native avatar menu to switch models and approvals.",
+                    zhHans: "首次配置更直观，点首页头像即可快切模型与确认方式。",
+                    zhHant: "首次設定更直覺，點首頁頭像即可快切模型與確認方式。"
                 )
             ),
             WhatsNewItem(
@@ -328,8 +328,8 @@ struct WhatsNewView: View {
     private var dark: Bool { scheme == .dark }
     private var isChinese: Bool { AppLocalization.language.hasPrefix("zh") }
 
-    private static let primaryInk = Color(light: 0x11191C, dark: 0xF2F4F7)
-    private static let secondaryInk = Color(light: 0x5F676C, dark: 0x9BA5B4)
+    private static let primaryInk = Color(light: 0x111111, dark: 0xF5F5F5)
+    private static let secondaryInk = Color(light: 0x636366, dark: 0xA1A1A6)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -372,14 +372,14 @@ struct WhatsNewView: View {
         LinearGradient(
             stops: dark
                 ? [
-                    .init(color: Color(hex: 0x0D2C68), location: 0.0),
-                    .init(color: Color(hex: 0x081736), location: 0.28),
+                    .init(color: Color(hex: 0x242424), location: 0.0),
+                    .init(color: Color(hex: 0x161616), location: 0.28),
                     .init(color: Tint.page, location: 0.56),
                     .init(color: Tint.page, location: 1.0),
                 ]
                 : [
-                    .init(color: Color(hex: 0xDCEBFF), location: 0.0),
-                    .init(color: Color(hex: 0xEDF4FE), location: 0.26),
+                    .init(color: Color(hex: 0xEAEAEA), location: 0.0),
+                    .init(color: Color(hex: 0xF5F5F5), location: 0.26),
                     .init(color: Tint.page, location: 0.54),
                     .init(color: Tint.page, location: 1.0),
                 ],
@@ -395,7 +395,7 @@ struct WhatsNewView: View {
                 if dark {
                     RadialGradient(
                         stops: [
-                            .init(color: Color(hex: 0x4C9DFF).opacity(0.34), location: 0.0),
+                            .init(color: Color(hex: 0x8E8E93).opacity(0.34), location: 0.0),
                             .init(color: Tint.blue.opacity(0.14), location: 0.36),
                             .init(color: Tint.blue.opacity(0.0), location: 0.68),
                         ],
@@ -408,8 +408,8 @@ struct WhatsNewView: View {
                     RadialGradient(
                         stops: [
                             .init(color: Color.white.opacity(0.92), location: 0.0),
-                            .init(color: Color(hex: 0xE3EEFF).opacity(0.42), location: 0.38),
-                            .init(color: Color(hex: 0xE3EEFF).opacity(0.0), location: 0.70),
+                            .init(color: Color(hex: 0xEFEFEF).opacity(0.42), location: 0.38),
+                            .init(color: Color(hex: 0xEFEFEF).opacity(0.0), location: 0.70),
                         ],
                         center: .center,
                         startRadius: 0,
@@ -450,7 +450,7 @@ struct WhatsNewView: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("whatsNew.title")
 
-                Text(verbatim: "Poki \(release.version)")
+                Text(verbatim: "Ishoki \(release.version)")
                     .font(.allo(.footnote, .semibold))
                     .monospacedDigit()
                     .foregroundStyle(Tint.blueText)
@@ -466,7 +466,7 @@ struct WhatsNewView: View {
                         )
                     )
                     .shadow(
-                        color: dark ? .clear : Color(hex: 0x183878).opacity(0.07),
+                        color: dark ? .clear : Color(hex: 0x000000).opacity(0.07),
                         radius: 5,
                         y: 2
                     )
@@ -485,7 +485,7 @@ struct WhatsNewView: View {
             ForEach(Array(release.items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {
                     Rectangle()
-                        .fill(dark ? Color.white.opacity(0.09) : Color(hex: 0xEEF2F7))
+                        .fill(dark ? Color.white.opacity(0.09) : Color(hex: 0xF0F0F0))
                         .frame(height: 1)
                         .padding(.leading, dividerLeading)
                         .padding(.trailing, 16)
@@ -523,20 +523,20 @@ struct WhatsNewView: View {
         }
         .padding(.vertical, 8)
         .background(
-            shape.fill(dark ? Color(hex: 0x141B29).opacity(0.90) : Color.white.opacity(0.94))
+            shape.fill(dark ? Color(hex: 0x1C1C1C).opacity(0.90) : Color.white.opacity(0.94))
         )
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(dark ? Color.white.opacity(0.12) : Color.white, lineWidth: 1)
         )
         .shadow(
-            color: dark ? Color.black.opacity(0.34) : Color(hex: 0x11191C).opacity(0.08),
+            color: dark ? Color.black.opacity(0.34) : Color(hex: 0x000000).opacity(0.08),
             radius: dark ? 14 : 16,
             y: dark ? 8 : 5
         )
     }
 
-    static let continueFill = [Color(hex: 0x0860C3), Color(hex: 0x0957B7)]
+    static let continueFill = [Color(light: 0x1C1C1E, dark: 0x5C5C5C), Color(light: 0x0B0B0B, dark: 0x4A4A4A)]
 
     private var continueBar: some View {
         Button(action: onContinue) {

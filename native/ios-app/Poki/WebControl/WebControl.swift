@@ -129,6 +129,7 @@ final class WebControl {
         saved = nil
         state = .signedOut
         Keychain.delete(Self.keychainAccount)
+        app?.background.releaseWebControl()
     }
 
     // MARK: Waiting for tasks
@@ -136,12 +137,16 @@ final class WebControl {
     private func start() {
         loop?.cancel()
         state = .connecting
+        // Signed in: the app stays up in the background to take tasks, with the session on or off.
+        app?.background.holdForWebControl()
         loop = Task { [weak self] in await self?.run() }
     }
 
     private func run() async {
         while !Task.isCancelled, let saved {
             if state == .signedOut { state = .connecting }
+            // Each turn of the wait (about every 25 seconds) looks after what keeps the app running.
+            app?.background.ensure("web control")
             do {
                 let (status, json) = try await call("GET", saved.url + "/api/device/poll", token: saved.token, body: nil)
                 switch status {
@@ -187,7 +192,7 @@ final class WebControl {
 
     private func handle(id: String, task: String, saved: Saved) async {
         guard let app else {
-            await report(id, saved, ["type": "status", "status": "failed", "text": "Poki was not ready on \(saved.deviceName)."])
+            await report(id, saved, ["type": "status", "status": "failed", "text": "Ishoki was not ready on \(saved.deviceName)."])
             return
         }
         if AskPoki.chat?.running == true || ChatModel.delegatedBusy != nil || AskPoki.liveSessionID != nil {

@@ -136,16 +136,16 @@ struct LightMesh {
     /// The home page (sections 1 and 4), breathing as `HomeBreath` says.
     static let home = LightMesh(
         rows: [[0, 0, 0, 0], [0.42, 0.44, 0.41, 0.43], [0.56, 0.60, 0.55, 0.59], [0.76, 0.80, 0.75, 0.81], [1, 1, 1, 1]], darkDrop: 0.02,
-        light: [0xF5F7FA, 0xF5F7FA, 0xF5F7FA, 0xF5F7FA,
-                0xF5F7FA, 0xF5F7FA, 0xF5F7FA, 0xF5F7FA,
-                0xE4F0FC, 0xEDF3FB, 0xEAEEFB, 0xF0F2FA,
-                0xA6D6FA, 0xB2D1FD, 0xB6C4FB, 0xC6CCF8,
-                0x4AB2F7, 0x3A8CFE, 0x4878F6, 0x6C80F0],
-        dark: [0x05070D, 0x05070D, 0x05070D, 0x05070D,
-               0x05070D, 0x05070D, 0x05070D, 0x05070D,
-               0x06101F, 0x071226, 0x08102A, 0x070C1C,
-               0x0B3C8A, 0x0C4FC0, 0x173FB0, 0x14286E,
-               0x1260D8, 0x1A6FF0, 0x2056E0, 0x2440B8],
+        light: [0xFCFCFC, 0xFCFCFC, 0xFCFCFC, 0xFCFCFC,
+                0xFCFCFC, 0xFCFCFC, 0xFCFCFC, 0xFCFCFC,
+                0xF6F6F6, 0xF8F8F8, 0xF7F7F7, 0xF8F8F8,
+                0xEBEBEB, 0xEDEDED, 0xECECEC, 0xEFEFEF,
+                0xDCDCDC, 0xD8D8D8, 0xDADADA, 0xDEDEDE],
+        dark: [0x141414, 0x141414, 0x141414, 0x141414,
+               0x141414, 0x141414, 0x141414, 0x141414,
+               0x161616, 0x171717, 0x171717, 0x161616,
+               0x1E1E1E, 0x222222, 0x202020, 0x1C1C1C,
+               0x2A2A2A, 0x303030, 0x2C2C2C, 0x282828],
         period: HomeBreath.period, motion: HomeBreath.motion, glow: HomeBreath.glow)
 
     /// The conversation (section 10): the home's bottom colours taken 85 % of the way back to the
@@ -154,16 +154,16 @@ struct LightMesh {
     /// seconds, each starting a quarter turn after the last so the glow does not sway as one piece.
     static let chat = LightMesh(
         rows: [[0, 0, 0, 0], [0.75, 0.76, 0.75, 0.76], [0.84, 0.86, 0.83, 0.85], [0.93, 0.94, 0.92, 0.94], [1, 1, 1, 1]], darkDrop: 0,
-        light: [0xF5F8FC, 0xF5F8FC, 0xF5F8FC, 0xF5F8FC,
-                0xF5F8FC, 0xF5F8FC, 0xF5F8FC, 0xF5F8FC,
-                0xE8F3FC, 0xE7F0FC, 0xE8EEFC, 0xEBEFFB,
-                0xDFEFFB, 0xDDEAFC, 0xDFE8FB, 0xE4E9FA,
-                0xDBEEFB, 0xD9E8FC, 0xDBE5FB, 0xE0E6FA],
-        dark: [0x05070D, 0x05070D, 0x05070D, 0x05070D,
-               0x05070D, 0x05070D, 0x05070D, 0x05070D,
-               0x060E1C, 0x070F1E, 0x070D1D, 0x070B1A,
-               0x071227, 0x08142A, 0x081128, 0x090E23,
-               0x07142B, 0x08172F, 0x09132D, 0x0A1027],
+        light: [0xFCFCFC, 0xFCFCFC, 0xFCFCFC, 0xFCFCFC,
+                0xFCFCFC, 0xFCFCFC, 0xFCFCFC, 0xFCFCFC,
+                0xF9F9F9, 0xF9F9F9, 0xF9F9F9, 0xFAFAFA,
+                0xF5F5F5, 0xF4F4F4, 0xF5F5F5, 0xF6F6F6,
+                0xF2F2F2, 0xF1F1F1, 0xF2F2F2, 0xF3F3F3],
+        dark: [0x141414, 0x141414, 0x141414, 0x141414,
+               0x141414, 0x141414, 0x141414, 0x141414,
+               0x151515, 0x161616, 0x161616, 0x151515,
+               0x181818, 0x1A1A1A, 0x191919, 0x181818,
+               0x1A1A1A, 0x1C1C1C, 0x1B1B1B, 0x1A1A1A],
         period: 14,
         motion: [(9, 0), (10, Double.pi / 2), (13, .pi), (14, 3 * .pi / 2)].flatMap { index, phase in
             [PointMotion(index: index, axis: .x, amplitude: 0.03, phase: phase - .pi / 2),
@@ -342,7 +342,7 @@ enum SoftLight {
 private struct EdgeLight: View {
     var dark: Bool
     var body: some View {
-        let colour = dark ? Color(hex: 0x9FD0FF) : .white
+        let colour = dark ? Color(hex: 0xD0D0D0) : .white
         EllipticalGradient(stops: SoftLight.stops(colour, strength: dark ? 0.45 : 0.40), center: .center,
                            startRadiusFraction: 0, endRadiusFraction: 0.5)
             .frame(width: 332 * 2.4, height: 33 * 2.4)

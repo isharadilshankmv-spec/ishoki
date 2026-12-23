@@ -56,7 +56,7 @@ struct StartGround: View {
     var design: StartDesign
     var hello = false
     /// Poki blue, #2084FD, and the docs site's night blue in Dark Mode.
-    static let blue = Color(light: 0x2084FD, dark: 0x0A2F6B)
+    static let blue = Color(light: 0x0B0B0B, dark: 0x141414)
     /// Words straight on the blue: white, and white at reduced opacity for the quieter lines.
     static let ink = Color.white
     static let quietInk = Color.white.opacity(0.82)

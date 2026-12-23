@@ -397,7 +397,7 @@ async fn prepare(request: &Value, reporter: &Reporter) -> Out {
 
     let (ipa, signing_zip, tag) = match kind {
         "refresh" => {
-            reporter.step("release", "Packing the installed Poki");
+            reporter.step("release", "Packing the installed Ishoki");
             let app = PathBuf::from(str_of(request, "app_path")?);
             let ipa = out_dir.join("installed.ipa");
             let (a, i) = (app.clone(), ipa.clone());
@@ -406,7 +406,7 @@ async fn prepare(request: &Value, reporter: &Reporter) -> Out {
             (ipa, None, "installed".to_string())
         }
         "update" => {
-            reporter.step("release", "Getting the newest Poki");
+            reporter.step("release", "Getting the newest Ishoki");
             let rel = release::latest().await?;
             let (ipa, zip) = release::fetch(&rel, reporter).await?;
             reporter.done("release", Some(rel.tag.clone()));
@@ -490,7 +490,7 @@ async fn install(request: &Value, reporter: &Reporter) -> Out {
     }
     reporter.done("profiles", None);
 
-    reporter.step("install", "Updating Poki");
+    reporter.step("install", "Updating Ishoki");
     let r = reporter.clone();
     let cb = move |(percent, _): (u64, ())| {
         let r = r.clone();

@@ -390,7 +390,7 @@ final class InProcessProbe: ObservableObject {
     }
 
     private func workspaceAdjacent(model: AppModel) async {
-        guard begin("Poki beside Settings") else { return }
+        guard begin("Ishoki beside Settings") else { return }
         defer { end() }
         guard await prepare() else { return }
         model.inProcessReadyForProbe()
@@ -467,7 +467,7 @@ final class InProcessProbe: ObservableObject {
         let closed = await withCheckedContinuation { (c: CheckedContinuation<[String: Any], Never>) in
             queue.async { c.resume(returning: PKInProcess.shared().close()) }
         }
-        note("quiet read 1 of 2 (never on): session \((closed["closed"] as? Bool) == true ? "closed" : "was not open"). Leave Poki for another app now; reading in \(Int(wait)) s. Watch for the banner.",
+        note("quiet read 1 of 2 (never on): session \((closed["closed"] as? Bool) == true ? "closed" : "was not open"). Leave Ishoki for another app now; reading in \(Int(wait)) s. Watch for the banner.",
              (["step": "quiet_never_start"] as [String: Any]).merging(closed) { a, _ in a })
         try? await Task.sleep(for: .seconds(wait))
         let never = await trial()
@@ -596,7 +596,7 @@ final class InProcessProbe: ObservableObject {
             await endTask()
             let done = await closed(after: before, within: 15)
             let gone = done.map { $0.close.closed && !model.hasOpenInProcessSession } ?? false
-            check("\(name) close", gone, done.map { String(format: "iOS answered the close for %@ %.2f s after the task ended (close took %.2f s): %@; Poki holds %@ session", $0.close.why, ProcessInfo.processInfo.systemUptime - ended, $0.close.seconds, $0.close.closed ? "closed" : "nothing was open", model.hasOpenInProcessSession ? "an open" : "no") } ?? "no close answered within 15 s of the end of the task",
+            check("\(name) close", gone, done.map { String(format: "iOS answered the close for %@ %.2f s after the task ended (close took %.2f s): %@; Ishoki holds %@ session", $0.close.why, ProcessInfo.processInfo.systemUptime - ended, $0.close.seconds, $0.close.closed ? "closed" : "nothing was open", model.hasOpenInProcessSession ? "an open" : "no") } ?? "no close answered within 15 s of the end of the task",
                   ["closed": done?.close.closed ?? false, "close_seconds": done?.close.seconds ?? -1])
             try? await Task.sleep(for: .seconds(3))
             return ok ? now : nil
@@ -616,7 +616,7 @@ final class InProcessProbe: ObservableObject {
         let named = broken.text.contains("could not read the screen") || broken.text.contains("session_unreadable")
         check("unreadable session reported", broken.failed && named, "the read \(broken.failed ? "failed" : "did not fail") in \(String(format: "%.2f", broken.seconds)) s: \(broken.text.prefix(240))",
               ["seconds": broken.seconds, "text": String(broken.text.prefix(600))])
-        check("unreadable session not open", !model.hasOpenInProcessSession, "Poki \(model.hasOpenInProcessSession ? "took" : "did not take") the session as open")
+        check("unreadable session not open", !model.hasOpenInProcessSession, "Ishoki \(model.hasOpenInProcessSession ? "took" : "did not take") the session as open")
         // Nothing may open again by itself: no new session for 30 s, with the task still under way.
         let brokenGeneration = await generation()
         try? await Task.sleep(for: .seconds(30))
@@ -675,21 +675,21 @@ final class InProcessProbe: ObservableObject {
         check("reopen", (opened["ok"] as? Bool) == true, "generation \(opened["generation"] ?? "?"), device \(opened["device"] as? String ?? "?")", opened)
         guard (opened["ok"] as? Bool) == true else { return }
         let first = await front()
-        check("front app", first == own, "read \(first.isEmpty ? "none" : first), Poki is in front", ["front": first])
+        check("front app", first == own, "read \(first.isEmpty ? "none" : first), Ishoki is in front", ["front": first])
         if let field {
             field.text = ""
             field.resignFirstResponder()
             try? await Task.sleep(for: .seconds(0.4))
             let frame = field.convert(field.bounds, to: nil)
             let point = CGPoint(x: frame.midX, y: frame.midY)
-            let tap = await touch([[PKTouchPoint.at(point, offset: 0), PKTouchPoint.at(point, offset: 0.05)]], "tap Poki's field at [\(Int(point.x)), \(Int(point.y))]")
+            let tap = await touch([[PKTouchPoint.at(point, offset: 0), PKTouchPoint.at(point, offset: 0.05)]], "tap Ishoki's field at [\(Int(point.x)), \(Int(point.y))]")
             try? await Task.sleep(for: .seconds(0.6))
-            check("tap in Poki", field.isFirstResponder, String(format: "field focused %@, answered in %.3f s", field.isFirstResponder ? "yes" : "no", tap.seconds), ["seconds": tap.seconds])
+            check("tap in Ishoki", field.isFirstResponder, String(format: "field focused %@, answered in %.3f s", field.isFirstResponder ? "yes" : "no", tap.seconds), ["seconds": tap.seconds])
             if field.isFirstResponder {
                 let typed = await type(Self.sample)
                 try? await Task.sleep(for: .seconds(0.6))
                 let same = field.text == Self.sample
-                check("type in Poki", same, String(format: "read back %@, answered in %.3f s", same ? "same as sent" : "differs", typed.seconds), ["seconds": typed.seconds])
+                check("type in Ishoki", same, String(format: "read back %@, answered in %.3f s", same ? "same as sent" : "differs", typed.seconds), ["seconds": typed.seconds])
                 field.text = ""
                 field.resignFirstResponder()
             }
@@ -720,7 +720,7 @@ final class InProcessProbe: ObservableObject {
         let back = await app("activate", own)
         try? await Task.sleep(for: .seconds(1))
         let last = await front()
-        check("back to Poki", back.code == nil && last == own,
+        check("back to Ishoki", back.code == nil && last == own,
               String(format: "%@ in %.3f s, front %@", back.code ?? "done", back.seconds, last.isEmpty ? "none" : last),
               ["seconds": back.seconds, "code": back.code ?? "", "front": last])
         note("delivery: \(passed) of \(checks) checks passed", ["step": "delivery_result", "passed": passed, "checks": checks])
@@ -781,7 +781,7 @@ final class InProcessProbe: ObservableObject {
     /// Mac), the owner sends a task, pi runs it with look and do on the phone, the session is saved; then an
     /// outside agent's `ask_poki` runs a second task as a hand-off. Into Documents/inprocess-probe.json.
     func chatCycle(model: AppModel, inSplitView: Bool = false, configuredModel: Bool = false) async {
-        guard begin("chat with Poki's agent") else { return }
+        guard begin("chat with Ishoki's agent") else { return }
         defer { end() }
         let defaults = UserDefaults.standard
         let probeTask = defaults.string(forKey: "pokiProbeTask")
@@ -802,7 +802,7 @@ final class InProcessProbe: ObservableObject {
         AskPoki.refresh()
         guard let chat = AskPoki.chat else { note("no chat", ["step": "chat_missing"]); return }
         chat.newConversation()
-        let task = probeTask ?? "Open the Poki fixture app and tell me what it shows."
+        let task = probeTask ?? "Open the Ishoki fixture app and tell me what it shows."
         if inSplitView || configuredModel {
             _ = await model.phoneTool("look", arguments: "{}")
             note("workspace-chat: ready to restore the two test apps", ["step": "workspace_ready"])
@@ -827,7 +827,7 @@ final class InProcessProbe: ObservableObject {
         guard !inSplitView, !configuredModel else { return }
         // An outside agent hands a task over.
         let t1 = ProcessInfo.processInfo.systemUptime
-        let handoff = await model.phoneToolWithPicture("ask_poki", arguments: "{\"task\":\"Open the Poki fixture app and tell me what it shows.\"}")
+        let handoff = await model.phoneToolWithPicture("ask_poki", arguments: "{\"task\":\"Open the Ishoki fixture app and tell me what it shows.\"}")
         note("ask_poki: \(handoff.isError ? "failed" : "ok") in \(String(format: "%.1f", ProcessInfo.processInfo.systemUptime - t1)) s",
              ["step": "ask_poki", "error": handoff.isError, "text": String(handoff.text.prefix(4000))])
         let handoffs = SessionStore.shared.sessions.filter { $0.kind == .handoff }

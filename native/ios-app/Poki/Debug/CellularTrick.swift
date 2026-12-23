@@ -45,7 +45,7 @@ final class CellularTrick {
         lines = []; record = []; lastRead = nil; verdict = ""
         // Screen History's own run would share the launcher: it stands aside until Poki is opened again.
         HistoryCollector.shared.ownerStop()
-        note("Leave Poki after Start: open Settings or another app, and come back to read the log.", ["step": "hint"])
+        note("Leave Ishoki after Start: open Settings or another app, and come back to read the log.", ["step": "hint"])
         note("start: \(Self.seconds) s. Switch Wi-Fi off, then Airplane Mode (or Cellular Data) on and off, and watch.", ["step": "begin"])
         let screen = UIScreen.main.bounds
         let points = [0.5, 0.3, 0.7, 0.15].map { [Double(screen.midX), Double(screen.height) * $0] }

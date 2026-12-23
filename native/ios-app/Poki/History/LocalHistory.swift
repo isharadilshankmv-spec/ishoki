@@ -395,7 +395,7 @@ struct LocalHistorySection: View {
                 Text("Turn on Screen History and review your app list before recording.").settingsFooter()
             } else if let model, LocalHistoryPolicy.current(capture) != nil {
                 if capture.listMode == .exclude {
-                    Text("Only send screenshots from apps you want Poki to remember.").settingsFooter()
+                    Text("Only send screenshots from apps you want Ishoki to remember.").settingsFooter()
                 }
                 Button {
                     Task {

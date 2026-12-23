@@ -149,6 +149,7 @@ private struct LoopbackPromptSheet: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(Tint.blue)
             .controlSize(.large)
             .accessibilityIdentifier("loopbackPrompt.turnOn")
             if action != .wiFi {

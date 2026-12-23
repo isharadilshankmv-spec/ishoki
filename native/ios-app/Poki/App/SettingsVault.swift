@@ -53,7 +53,7 @@ enum SettingsVault {
             restored += 1
         }
         if let write { save(ifChangedFrom: saved, defaults: defaults, write: write) }
-        if restored > 0 { NSLog("Poki: restored %d settings from the Keychain", restored) }
+        if restored > 0 { NSLog("Ishoki: restored %d settings from the Keychain", restored) }
         return true
     }
 

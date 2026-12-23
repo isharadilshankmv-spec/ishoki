@@ -1,7 +1,7 @@
 # Images in this folder
 
-`poki-app-icon.png`, `poki-icon.png`, `poki-home.gif`, `poki-order-demo.gif`, `poki-hero.gif`, `poki-hero.zh-CN.gif`, `why-1-errands.png`, `why-2-routines.png`, `why-3-standalone.png`, `roadmap.png` and `roadmap.zh-CN.png` are Poki brand assets. They are not covered by the AGPL-3.0-only license that applies to Poki's code. You can use them unchanged to write about or link to Poki; any other use needs written permission. See [BRAND.md](../../BRAND.md).
+`poki-app-icon.png` is this fork's own app icon, drawn by `native/ios-app/scripts/make-ishoki-art.swift`. It keeps its old file name because the build reads the icon from it. It is not a Poki brand asset.
 
-`acknowledgments.png` shows contributors' profile pictures, which belong to them.
+Poki's own brand pictures that were in this folder (its icons, animations and promotional images) are not kept in this fork. See [BRAND.md](../../BRAND.md) and the [Poki repository](https://github.com/JosssphZhou/poki).
 
-Copyright (c) 2026 Joseph Zhou (周瑟夫). All rights reserved, to the extent the law protects these works.
+`acknowledgments.png` shows the Poki project's contributors' profile pictures, which belong to them. The pictures under `runner/` are the Poki project's, kept unchanged with the runner this fork does not build.

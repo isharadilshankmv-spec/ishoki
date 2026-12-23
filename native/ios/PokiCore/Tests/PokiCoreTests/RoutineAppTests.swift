@@ -136,7 +136,7 @@ final class RoutineAppTests: XCTestCase {
         {
           "name": "Search Little Red Book", "description": "", "app": "com.tencent.xin",
           "params": {}, "expect": [], "read": [], "runs": 1, "ok": 1, "failuresInARow": 0,
-          "savedBy": "Poki", "created": "2026-11-18T11:00:00Z", "updated": "2026-11-18T11:00:00Z",
+          "savedBy": "Ishoki", "created": "2026-11-18T11:00:00Z", "updated": "2026-11-18T11:00:00Z",
           "steps": [
             {"action": {"tap": [100, 200]}, "app": "com.tencent.xin"},
             {"action": {"launch": "com.xingin.discover"}, "app": "com.tencent.xin"},
@@ -146,7 +146,7 @@ final class RoutineAppTests: XCTestCase {
         {
           "name": "Find a train", "description": "", "app": "com.tencent.xin",
           "params": {}, "expect": [], "read": [], "runs": 0, "ok": 0, "failuresInARow": 0,
-          "savedBy": "Poki", "created": "2026-11-18T10:00:00Z", "updated": "2026-11-18T10:00:00Z",
+          "savedBy": "Ishoki", "created": "2026-11-18T10:00:00Z", "updated": "2026-11-18T10:00:00Z",
           "steps": [
             {"action": {"launch": {"bundle": "cn.12306.rails12306"}}, "app": "com.tencent.xin"},
             {"action": {"tap": [195, 600]}, "app": "com.tencent.xin"}
@@ -157,13 +157,13 @@ final class RoutineAppTests: XCTestCase {
       "runs": [],
       "changes": [
         {"id": "search-added", "action": "added", "at": "2026-11-18T11:00:00Z",
-         "by": "Poki", "routineName": "Search Little Red Book", "routineApp": "com.tencent.xin"},
+         "by": "Ishoki", "routineName": "Search Little Red Book", "routineApp": "com.tencent.xin"},
         {"id": "train-edited", "action": "edited", "at": "2026-11-18T11:00:00Z",
          "by": "owner", "routineName": "Find a train", "routineApp": "com.tencent.xin",
          "routine": {
            "name": "Find a train", "description": "", "app": "com.tencent.xin",
            "params": {}, "expect": [], "read": [], "runs": 0, "ok": 0, "failuresInARow": 0,
-           "savedBy": "Poki", "created": "2026-11-18T10:00:00Z", "updated": "2026-11-18T10:00:00Z",
+           "savedBy": "Ishoki", "created": "2026-11-18T10:00:00Z", "updated": "2026-11-18T10:00:00Z",
            "steps": [
              {"action": {"launch": "cn.12306.rails12306"}, "app": "com.tencent.xin"},
              {"action": {"tap": [195, 600]}, "app": "com.tencent.xin"}

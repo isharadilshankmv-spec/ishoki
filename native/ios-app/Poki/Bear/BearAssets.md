@@ -1,13 +1,7 @@
-# The Poki bear's artwork
+# The character's artwork
 
-The pictures (`.png`) in this folder and its subfolders, the 3D model `Model/PokiBear.usdz`, and the outfit models in `Model/Outfits/` are Poki's own character artwork. They are not covered by the AGPL-3.0-only license that applies to Poki's code, and they are not licensed for use outside Poki.
+The pictures (`.png`) in this folder are Ishoki's own character: a planet face drawn in lines, one picture for each mood and size. They are drawn from numbers by `scripts/make-ishoki-art.swift`; run it again to make every picture afresh. Nothing here is traced or made from the Poki bear, and the bear's pictures, its 3D model and its outfits are not in this fork (see [BRAND.md](../../../../BRAND.md)).
 
-You can build and run Poki with them unchanged. You cannot use them in another app or product, ship them in a fork, or make new versions of the bear from them without written permission. See [BRAND.md](../../../../BRAND.md) for what is allowed and how to ask.
+The file names still begin with `PokiBear`, because the code looks the pictures up by those names.
 
-The code and animation data next to them (`.swift`, `.json`) are part of Poki's code and stay under the AGPL.
-
-Copyright (c) 2026 Joseph Zhou (周瑟夫). All rights reserved, to the extent the law protects these works.
-
-## Outfit models
-
-Each set has two USDZ files, one for headwear and one for clothes. Both use the joint names from `PokiBear.usdz`. The headwear follows the head joint. The sleeves and cuffs use weights from the matching arm mesh. The torso and hem use weights from the bear's torso, including the shoulder joints. The garments are fitted in the relaxed standing pose and exported in the bear's bind pose. Mesh names that start with `Primary_` or `Accent_` identify the garment colors the app can change.
+The code beside the pictures (`.swift`) comes from Poki and stays under the AGPL-3.0-only license. The 3D character's code is still there, and it shows the flat pictures when it finds no model.

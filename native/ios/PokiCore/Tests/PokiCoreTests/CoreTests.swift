@@ -60,10 +60,10 @@ final class LoopbackWaitTests: XCTestCase {
     func testTheBuiltInConnectionSendsTheOwnerBackToPokiNotToAProxyApp() {
         XCTAssertEqual(
             RunnerState.waitingForLoopback(since: "14:02:11", tunnelWithoutAnswer: false, connection: .builtIn),
-            .starting("waiting for the loopback since 14:02:11: Poki's local connection is off, or another VPN app replaced it. The owner opens Poki and taps Enable local connection in Setup, or turns Poki's VPN back on in iOS Settings > VPN; the runner starts again by itself within seconds of that. Nothing on the phone changes meanwhile"))
+            .starting("waiting for the loopback since 14:02:11: Ishoki's local connection is off, or another VPN app replaced it. The owner opens Ishoki and taps Enable local connection in Setup, or turns Ishoki's VPN back on in iOS Settings > VPN; the runner starts again by itself within seconds of that. Nothing on the phone changes meanwhile"))
         XCTAssertEqual(
             RunnerState.waitingForLoopback(since: nil, tunnelWithoutAnswer: true, connection: .builtIn),
-            .starting("waiting for the loopback: Poki's local connection is on, but this iPhone's developer services do not answer at 10.7.0.1. The owner opens Poki and taps Enable local connection in Setup, or turns Poki's VPN back on in iOS Settings > VPN; the runner starts again by itself within seconds of that. Nothing on the phone changes meanwhile"))
+            .starting("waiting for the loopback: Ishoki's local connection is on, but this iPhone's developer services do not answer at 10.7.0.1. The owner opens Ishoki and taps Enable local connection in Setup, or turns Ishoki's VPN back on in iOS Settings > VPN; the runner starts again by itself within seconds of that. Nothing on the phone changes meanwhile"))
     }
 
     func testAProxyAppKeepsItsOwnInstructions() {
@@ -1332,7 +1332,7 @@ final class ApprovalTests: XCTestCase {
     /// long description that mentions 付款 is not a Pay button.
     func testADragAndABackInPhotosAskNothing() async {
         let wda = FakeWDA()
-        let photo: JSON = ["type": "XCUIElementTypeImage", "label": "截屏，11月20日 09:41，文字：允许付款吗？请在 Poki 中批准这次付款，剩余 0:58",
+        let photo: JSON = ["type": "XCUIElementTypeImage", "label": "截屏，11月20日 09:41，文字：允许付款吗？请在 Ishoki 中批准这次付款，剩余 0:58",
                            "rect": ["x": 0, "y": 90, "width": 390, "height": 660]]
         let back: JSON = ["type": "XCUIElementTypeButton", "label": "返回", "rect": ["x": 8, "y": 50, "width": 60, "height": 40]]
         let delete: JSON = ["type": "XCUIElementTypeButton", "label": "删除", "rect": ["x": 330, "y": 780, "width": 44, "height": 44]]
@@ -1666,6 +1666,95 @@ final class ApprovalTests: XCTestCase {
                 XCTAssertTrue(wda.bodies("POST /wda/apps/activate").isEmpty)
             }
         }
+    }
+
+    func testAnOutsideAgentsStepStaysLockedOutUntilTheOwnerAllowsAgents() async {
+        let (core, wda, host) = makeCore()
+        let ownersUnlockAsked = LockedBox(false)
+        wda.set("GET /wda/locked") { _ in (200, ["value": true]) }
+        host.unlock.value = { _ in ownersUnlockAsked.value = true; return .unlocked }
+
+        let look = await core.call("look", [:])
+        XCTAssertTrue(look.text.contains("screen: locked"), look.text)
+        XCTAssertTrue(look.text.contains("Unlock for Agents"), look.text)
+        XCTAssertTrue(look.waitingForOwner, look.text)
+
+        let result = await core.call("do", ["actions": [["launch": ["bundle": "com.apple.mobiletimer"]]]])
+        XCTAssertTrue(result.text.contains("screen: locked. Nothing was sent."), result.text)
+        XCTAssertTrue(result.text.contains("Unlock for Agents"), result.text)
+        XCTAssertTrue(result.waitingForOwner, result.text)
+        XCTAssertFalse(result.manualUnlockRequired, result.text)
+
+        XCTAssertFalse(ownersUnlockAsked.value, "an agent's step must never use the unlock meant for the owner's own tasks")
+        XCTAssertTrue(wda.bodies("POST /wda/apps/activate").isEmpty)
+        XCTAssertTrue(wda.sent.filter { $0.hasSuffix("/wda/lock") }.isEmpty)
+    }
+
+    func testAnAllowedAgentsTaskUnlocksAndLocksThePhoneAgainWhenItFinishes() async {
+        for reportsBeforeSession in [false, true] {
+            let (core, wda, host) = makeCore()
+            wda.reportsLockBeforeSession = reportsBeforeSession
+            let locked = LockedBox(true)
+            let ownersUnlockAsked = LockedBox(false)
+            wda.set("GET /wda/locked") { _ in (200, ["value": .bool(locked.value)]) }
+            wda.set("POST /wda/lock") { _ in locked.value = true; return (200, ["value": .null]) }
+            host.unlock.value = { _ in ownersUnlockAsked.value = true; return .failed }
+            host.agentUnlock.value = { _ in
+                guard locked.value else { return .failed }
+                locked.value = false
+                return .unlocked
+            }
+            wda.set("POST /wda/apps/activate") { [weak wda] body in
+                guard !locked.value, let bundle = body?["bundleId"]?.string else {
+                    return (500, ["value": ["error": "the app could not open"]])
+                }
+                let clock = bundle == "com.apple.mobiletimer"
+                wda?.set("GET /wda/activeAppInfo") { _ in
+                    (200, ["value": ["bundleId": .string(bundle), "name": .string(clock ? "Clock" : "Settings")]])
+                }
+                wda?.source([("Button", clock ? "Timer" : "General")], app: clock ? "Clock" : "Settings")
+                return (200, ["value": nil])
+            }
+
+            let result = await core.call("do", ["actions": [["launch": ["bundle": "com.apple.mobiletimer"]]]])
+            XCTAssertFalse(result.isError, "reportsBeforeSession=\(reportsBeforeSession): \(result.text)")
+            XCTAssertFalse(result.text.contains("screen: locked"), result.text)
+            XCTAssertTrue(result.text.contains("Timer"), result.text)
+            XCTAssertFalse(locked.value, result.text)
+            XCTAssertTrue(wda.sent.filter { $0.hasSuffix("/wda/lock") }.isEmpty, "nothing locks the phone while the task goes on")
+
+            let done = await core.call("do", ["actions": [], "finish": true])
+            XCTAssertTrue(done.text.contains("locked again"), "reportsBeforeSession=\(reportsBeforeSession): \(done.text)")
+            XCTAssertTrue(locked.value, "the task the phone was unlocked for locks it again when it ends")
+            XCTAssertEqual(wda.sent.filter { $0.hasSuffix("/wda/lock") }.count, 1)
+            XCTAssertFalse(ownersUnlockAsked.value, "an agent's step must never use the unlock meant for the owner's own tasks")
+
+            // A second finish has nothing left to lock.
+            _ = await core.call("do", ["actions": [], "finish": true])
+            XCTAssertEqual(wda.sent.filter { $0.hasSuffix("/wda/lock") }.count, 1)
+        }
+    }
+
+    func testAnOwnersTaskIsNotLockedOutByAnAgentsEarlierUnlock() async {
+        let (core, wda, host) = makeCore()
+        let locked = LockedBox(true)
+        wda.set("GET /wda/locked") { _ in (200, ["value": .bool(locked.value)]) }
+        host.agentUnlock.value = { _ in locked.value = false; return .unlocked }
+
+        // The agent's look unlocks, and its task is never finished.
+        let agents = await core.call("look", [:])
+        XCTAssertFalse(agents.text.contains("screen: locked"), agents.text)
+        XCTAssertFalse(locked.value)
+
+        // The owner's own task, started afterwards, ends without the phone locking under them.
+        _ = await core.callTool("look", arguments: "{}", localTask: "owner-task")
+        let owners = await core.callTool("do", arguments: #"{"actions":[],"finish":true}"#, localTask: "owner-task")
+        XCTAssertFalse(owners.text.contains("locked again"), owners.text)
+        XCTAssertTrue(wda.sent.filter { $0.hasSuffix("/wda/lock") }.isEmpty, owners.text)
+
+        // And the agent's marker went with that task: a later finish of its own locks nothing either.
+        _ = await core.call("do", ["actions": [], "finish": true])
+        XCTAssertTrue(wda.sent.filter { $0.hasSuffix("/wda/lock") }.isEmpty)
     }
 
     func testTheVoiceTabStillTapsWhileAStepIsHandedToTheOwner() async throws {
@@ -2022,7 +2111,7 @@ final class MCPTests: XCTestCase {
         let signals = LockedBox<[SessionSignal]>([])
         core.onSession { signal in signals.update { $0.append(signal) } }
         let seen = LockedBox<String?>(nil)
-        core.setHostTools([HostTool(name: "ask_poki", description: "Hand a task to Poki.", schemaJSON: #"{"type":"object","properties":{"task":{"type":"string"}},"required":["task"]}"#) { [core] arguments, session, _ in
+        core.setHostTools([HostTool(name: "ask_poki", description: "Hand a task to Ishoki.", schemaJSON: #"{"type":"object","properties":{"task":{"type":"string"}},"required":["task"]}"#) { [core] arguments, session, _ in
             seen.value = session
             let inner = await core.callTool("look", arguments: "{}")
             return PokiCore.ToolAnswer(text: "done: \(arguments) · inner \(inner.isError ? "failed" : "ok")", jpeg: nil, isError: false)

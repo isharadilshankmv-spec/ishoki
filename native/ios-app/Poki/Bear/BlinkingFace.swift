@@ -88,7 +88,7 @@ private struct EyeShut: ViewModifier, Animatable {
         // The pupils' and the sleeping line's brown: rgb(65, 34, 25).
         let dark = max(0, (shut - 0.85) / 0.15)
         content
-            .colorMultiply(Color(red: 1 - 0.745 * dark, green: 1 - 0.867 * dark, blue: 1 - 0.902 * dark))
+            .colorMultiply(Color(red: 1 - 0.0 * dark, green: 1 - 0.0 * dark, blue: 1 - 0.0 * dark))
             .scaleEffect(x: 1, y: 1 - 0.92 * shut, anchor: anchor)
     }
 }
@@ -100,15 +100,15 @@ enum BearEyes {
     static func lids(_ mood: PokiMood) -> UIImage? { UIImage(named: "PokiBearLids-\(mood.rawValue)") }
 
     static let table: [PokiMood: [CGRect]] = [
-        .hello: [CGRect(x: 0.1562, y: 0.3555, width: 0.2734, height: 0.2852), CGRect(x: 0.4648, y: 0.3281, width: 0.2617, height: 0.2852)],
-        .ready: [CGRect(x: 0.1875, y: 0.3398, width: 0.2852, height: 0.3008), CGRect(x: 0.5195, y: 0.3438, width: 0.2812, height: 0.3047)],
-        .thinking: [CGRect(x: 0.2031, y: 0.2734, width: 0.2734, height: 0.2852), CGRect(x: 0.5195, y: 0.3672, width: 0.2656, height: 0.2773)],
-        .onYourPhone: [CGRect(x: 0.2031, y: 0.3398, width: 0.2695, height: 0.2852), CGRect(x: 0.5195, y: 0.3672, width: 0.2578, height: 0.2891)],
-        .checking: [CGRect(x: 0.1953, y: 0.3438, width: 0.3086, height: 0.3242), CGRect(x: 0.5273, y: 0.4180, width: 0.2539, height: 0.2852)],
-        .needsYou: [CGRect(x: 0.1641, y: 0.3750, width: 0.2578, height: 0.2734), CGRect(x: 0.4609, y: 0.3828, width: 0.2461, height: 0.2695)],
-        .tripped: [CGRect(x: 0.2227, y: 0.4023, width: 0.2695, height: 0.2695), CGRect(x: 0.5078, y: 0.4336, width: 0.2422, height: 0.2539)],
-        .cantReach: [CGRect(x: 0.2383, y: 0.4453, width: 0.2695, height: 0.2461), CGRect(x: 0.5078, y: 0.3945, width: 0.2500, height: 0.2539)],
-        .listening: [CGRect(x: 0.1562, y: 0.3086, width: 0.2539, height: 0.2539), CGRect(x: 0.4258, y: 0.3828, width: 0.2500, height: 0.2656)],
-        .speaking: [CGRect(x: 0.1758, y: 0.3281, width: 0.2812, height: 0.2930), CGRect(x: 0.4883, y: 0.3398, width: 0.2578, height: 0.2852)],
+        .hello: [CGRect(x: 0.3983, y: 0.3764, width: 0.0708, height: 0.1884), CGRect(x: 0.5309, y: 0.3764, width: 0.0708, height: 0.1884)],
+        .ready: [CGRect(x: 0.3983, y: 0.3882, width: 0.0708, height: 0.1884), CGRect(x: 0.5309, y: 0.3882, width: 0.0708, height: 0.1884)],
+        .thinking: [CGRect(x: 0.4172, y: 0.3715, width: 0.0708, height: 0.1605), CGRect(x: 0.5498, y: 0.3715, width: 0.0708, height: 0.1605)],
+        .onYourPhone: [CGRect(x: 0.3983, y: 0.4425, width: 0.0708, height: 0.1412), CGRect(x: 0.5309, y: 0.4425, width: 0.0708, height: 0.1412)],
+        .checking: [CGRect(x: 0.4101, y: 0.3882, width: 0.0708, height: 0.1884), CGRect(x: 0.5427, y: 0.4626, width: 0.0708, height: 0.1027)],
+        .needsYou: [CGRect(x: 0.3700, y: 0.4247, width: 0.1274, height: 0.1155), CGRect(x: 0.5026, y: 0.4247, width: 0.1274, height: 0.1155)],
+        .tripped: [CGRect(x: 0.3806, y: 0.4414, width: 0.1062, height: 0.0963), CGRect(x: 0.5132, y: 0.4414, width: 0.1062, height: 0.0963)],
+        .cantReach: [CGRect(x: 0.3983, y: 0.4518, width: 0.0708, height: 0.0708), CGRect(x: 0.5309, y: 0.4518, width: 0.0708, height: 0.0708)],
+        .listening: [CGRect(x: 0.3983, y: 0.3882, width: 0.0708, height: 0.1884), CGRect(x: 0.5309, y: 0.3882, width: 0.0708, height: 0.1884)],
+        .speaking: [CGRect(x: 0.3983, y: 0.3882, width: 0.0708, height: 0.1884), CGRect(x: 0.5309, y: 0.3882, width: 0.0708, height: 0.1884)],
     ]
 }

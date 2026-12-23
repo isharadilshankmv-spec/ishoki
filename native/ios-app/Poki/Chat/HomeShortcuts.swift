@@ -342,7 +342,7 @@ final class HomeShortcutStore {
                 rankedRoutines: rankedRoutines,
                 groupedRequests: groupedRequests,
                 examples: HomeIdea.examples,
-                pinned: [HomeIdea.star],
+                pinned: [],
                 suggested: self.suggested,
                 forgotten: self.forgotten,
                 edits: self.edits
@@ -381,7 +381,7 @@ final class HomeShortcutStore {
     }
 
     private func rank(now: Date) {
-        shortcuts = HomeShortcuts.rank(routines: inputs?.routines ?? [], requests: inputs?.requests ?? [], examples: HomeIdea.examples, pinned: [HomeIdea.star],
+        shortcuts = HomeShortcuts.rank(routines: inputs?.routines ?? [], requests: inputs?.requests ?? [], examples: HomeIdea.examples, pinned: [],
                                        suggested: suggested, forgotten: forgotten, edits: edits, now: now)
     }
 }

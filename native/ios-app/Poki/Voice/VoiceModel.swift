@@ -319,7 +319,7 @@ struct VoicePhoneResult: Sendable {
         text.contains("screen: locked")
             || text.contains("approval_required")
             || text.contains("handoff:")
-            || text.contains("Poki is waiting for automation to be ready")
+            || text.contains("Ishoki is waiting for automation to be ready")
             || text.contains("the user declined on the phone")
             || text.contains("the user did not allow it on the phone")
     }
@@ -1525,7 +1525,7 @@ final class VoiceModel {
         let context = microphone ? await recentAppAudio() : nil
         guard isStillActive() else { return nil }
         if let foregroundRecovery, !foregroundRecovery() {
-            log.add("voice", "Poki Voice: foreground retry no longer eligible")
+            log.add("voice", "Ishoki Voice: foreground retry no longer eligible")
             stop(ifOwningSession: number)
             return nil
         }
@@ -1709,7 +1709,7 @@ final class VoiceModel {
                 } catch {
                     guard grant != nil, let onBackgroundCaptureFailure,
                           !Task.isCancelled, !(error is CancellationError) else { throw error }
-                    log.add("voice", "Poki Voice: background capture could not start")
+                    log.add("voice", "Ishoki Voice: background capture could not start")
                     onBackgroundCaptureFailure()
                     stop(ifOwningSession: number)
                     return nil
@@ -1718,7 +1718,7 @@ final class VoiceModel {
                     openingCapture?.controller.setBackgroundRecordingGrant(grant)
                 }
                 if let capture = openingCapture {
-                    if foregroundRecovery != nil { log.add("voice", "Poki Voice: foreground capture started") }
+                    if foregroundRecovery != nil { log.add("voice", "Ishoki Voice: foreground capture started") }
                     let firstTimeAuth = openingSpeech.authorizationStatus() == .notDetermined
                     let authStart = time.now()
                     let authorized = await openingSpeech.authorize(present: presentSpeechPermission)
@@ -1735,7 +1735,7 @@ final class VoiceModel {
                         let input = await capture.controller.waitForLiveInput(timeout: timeout)
                         guard isStillActive(), isOn else { return nil }
                         let source = grant == nil ? "foreground retry" : "background"
-                        log.add("voice", "Poki Voice: \(source) input \(input)")
+                        log.add("voice", "Ishoki Voice: \(source) input \(input)")
                         switch input {
                         case .live, .skippedDisabled:
                             break
@@ -2287,7 +2287,7 @@ final class VoiceModel {
                 let left = stallLeft()
                 if left > .zero { wait = left; continue }
                 if waitingOnServer {
-                    log.add("voice", "the server said nothing for \(inBackground ? Self.backgroundStall : Self.stall) while Poki waited on it: conversation ended")
+                    log.add("voice", "the server said nothing for \(inBackground ? Self.backgroundStall : Self.stall) while Ishoki waited on it: conversation ended")
                     lines.append(VoiceLine(role: .note, text: AppLocalization.text(LocalizedStringResource("The server did not answer. The talk ended."))))
                     if !startOpeningDictation() { stop() }
                     return
@@ -2533,7 +2533,7 @@ final class VoiceModel {
             link.send(note(liveCarryOver(turns)))
             return
         }
-        let said = turns.map { "\($0.role == .you ? "User" : "Poki"): \($0.text)" }.joined(separator: "\n")
+        let said = turns.map { "\($0.role == .you ? "User" : "Ishoki"): \($0.text)" }.joined(separator: "\n")
         link.send(note("This continues a conversation from a few minutes ago. What was said, oldest first. Use it only as context for what the user says next; do not answer or repeat it.\n" + said))
     }
 
@@ -2543,7 +2543,7 @@ final class VoiceModel {
         // Preserve the latest request even when Poki's reply is long.
         var priority = [turns.lastIndex { $0.role == .you }, turns.indices.last].compactMap { $0 }
         if priority.count == 2 && priority[0] == priority[1] { priority.removeLast() }
-        func label(for index: Int) -> String { turns[index].role == .you ? "\nUser: " : "\nPoki: " }
+        func label(for index: Int) -> String { turns[index].role == .you ? "\nUser: " : "\nIshoki: " }
         let replyBytes = priority.dropFirst().first.map { label(for: $0).utf8.count + turns[$0].text.utf8.count } ?? 0
         let replyReserve = min(available / 2, replyBytes)
         var kept: [Int: String] = [:]
@@ -5006,7 +5006,7 @@ final class VoiceModel {
             lastDelegationScreen = screenContext
         }
         guard var status = lastDelegationStatus else { return }
-        if let app = parsed.appHeader, !app.isEmpty, !app.lowercased().contains("poki") {
+        if let app = parsed.appHeader, !app.isEmpty, !app.lowercased().contains("poki"), !app.lowercased().contains("ishoki") {
             status.foregroundApp = app
         }
         status.lastTool = toolName
@@ -5043,7 +5043,7 @@ final class VoiceModel {
         guard !screen.hasFailureMarker,
               let appHeader = screen.appHeader?.trimmingCharacters(in: .whitespacesAndNewlines),
               !appHeader.isEmpty,
-              !appHeader.lowercased().contains("poki") else {
+              !appHeader.lowercased().contains("poki"), !appHeader.lowercased().contains("ishoki") else {
             return nil
         }
         var seen = Set<String>()
@@ -5247,7 +5247,7 @@ final class VoiceModel {
                 let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let clean = sanitizeLogText(trimmed?.isEmpty == false ? trimmed! : "no reason given", limit: 140)
                 if (300..<400).contains(code) {
-                    return "the HTTPS voice bridge redirected the screenshot request, which Poki blocks"
+                    return "the HTTPS voice bridge redirected the screenshot request, which Ishoki blocks"
                 }
                 if code == 400 {
                     return "the voice bridge rejected the screenshot request (400: \(clean))"

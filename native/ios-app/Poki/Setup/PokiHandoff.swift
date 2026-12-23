@@ -71,7 +71,7 @@ enum PokiHandoff {
         let id = ModelKeySeal.keyID(key.publicKey)
         do {
             let opened = try ModelKeySeal.open(data, publicKey: key.publicKey, bundleID: bundleID, agree: key.agree)
-            guard let provider = ModelProvider(rawValue: opened.provider), provider.wired, !provider.signsIn else { return "a sealed key for \(opened.provider), which Poki cannot use, was dropped" }
+            guard let provider = ModelProvider(rawValue: opened.provider), provider.wired, !provider.signsIn else { return "a sealed key for \(opened.provider), which Ishoki cannot use, was dropped" }
             try ModelKeys.save(opened.secret, for: provider)
             ModelKeys.selectedProvider = provider
             Keychain.delete(keyAccount)

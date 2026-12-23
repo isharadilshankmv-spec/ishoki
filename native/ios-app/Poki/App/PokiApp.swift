@@ -265,7 +265,7 @@ struct RootView: View {
                 openModel: { openDetails([DetailsRoute.model]) },
                 select: { target in if target == .chat { show(.chat) } }
             )
-            .background(Site.blue.ignoresSafeArea())
+            .background(Color(hex: 0x0B0B0B).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
         case .session(let id):
             SessionView(id: id, back: { show(.chat) },
@@ -627,7 +627,7 @@ struct RootView: View {
         defer {
             if case .recoverTalk = request, !retryScheduled {
                 PokiEntry.shared.cancelTalkRecovery()
-                AppLog.shared.add("voice", "Poki Voice: active scene busy, retry discarded")
+                AppLog.shared.add("voice", "Ishoki Voice: active scene busy, retry discarded")
             }
         }
         guard !model.pairingUnderWay, !FirstRun.isDue() else { return }
@@ -639,7 +639,7 @@ struct RootView: View {
         guard request != .show, !chat.running, ChatModel.delegatedBusy == nil, !model.voice.isOn else { return }
         if case .recoverTalk(let id) = request {
             retryScheduled = true
-            AppLog.shared.add("voice", "Poki Voice: active scene received retry")
+            AppLog.shared.add("voice", "Ishoki Voice: active scene received retry")
             Task { @MainActor in
                 // Keep playback paused from the claim through microphone acquisition.
                 model.background.beginRecordingIntent()

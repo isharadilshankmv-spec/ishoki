@@ -136,7 +136,7 @@ final class MemoryLibrary {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-pokiUITestMemoryPageConflict") {
             let store = RoutineStore(url: nil)
-            store.writePage(app: nil, text: "Original synthetic memory\nSynthetic second memory\nSynthetic third memory\nSynthetic fourth memory", by: "Poki")
+            store.writePage(app: nil, text: "Original synthetic memory\nSynthetic second memory\nSynthetic third memory\nSynthetic fourth memory", by: "Ishoki")
             return MemoryLibrary(store: store)
         }
         #endif
@@ -490,7 +490,7 @@ extension MemoryLibrary {
         func skill(_ id: String, _ name: String, _ about: String, app: String?, _ steps: Int, _ ok: Int, _ runs: Int, _ seconds: Int, _ date: Date,
                    stale: Bool = false, stop: String? = nil, params: [String] = []) -> MemoryItem {
             MemoryItem(id: id, kind: .skill, text: name, detail: about, app: app, source: .task, updated: date, steps: steps, ok: ok, runs: runs,
-                       lastMs: seconds * 1000, stale: stale, stop: stop, params: params, savedBy: "Poki")
+                       lastMs: seconds * 1000, stale: stale, stop: stop, params: params, savedBy: "Ishoki")
         }
         let starbucks = "com.starbucks.mystarbucks", meituan = "com.meituan.itakeaway", netease = "com.netease.cloudmusic"
         let didi = "com.xiaojukeji.didi", wechat = "com.tencent.xin"

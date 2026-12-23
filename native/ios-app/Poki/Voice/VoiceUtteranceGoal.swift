@@ -336,7 +336,7 @@ enum VoiceAppIdentity {
         ("com.apple.passbook", ["com.apple.passbook", "wallet", "apple wallet", "passbook", "钱包", "錢包"]),
         ("com.apple.mobilephone", ["com.apple.mobilephone", "phone", "电话", "電話"]),
         ("com.apple.facetime", ["com.apple.facetime", "facetime"]),
-        ("nz.zheha.poki", ["nz.zheha.poki", "poki"]),
+        ("nz.zheha.poki", ["nz.zheha.poki", "ishoki", "poki"]),
     ]
 
     private static let genericMessageNouns: Set<String> = ["信息", "讯息", "短信", "邮件"]
@@ -365,7 +365,7 @@ enum VoiceAppIdentity {
     static func isPoki(_ bundleID: String?) -> Bool {
         guard let bundleID, !bundleID.isEmpty else { return false }
         let lower = bundleID.lowercased()
-        return lower == "nz.zheha.poki" || lower.hasPrefix("nz.zheha.poki.") || lower == "poki"
+        return lower == "nz.zheha.poki" || lower.hasPrefix("nz.zheha.poki.") || lower == "poki" || lower == "ishoki"
     }
 
     static func detectApp(in text: String) -> String? {
@@ -573,7 +573,7 @@ struct VoiceToolProposal: Equatable, Sendable {
     private static func launchSensitivityReason(_ app: String, rules: SensitivityRules) -> String? {
         if rules.isGuardedApp(app) { return "input in \(app)" }
         if rules.isCallingApp(app) { return "a call (in \(app))" }
-        if VoiceAppIdentity.isPoki(app) { return "input in Poki" }
+        if VoiceAppIdentity.isPoki(app) { return "input in Ishoki" }
         return nil
     }
 
@@ -624,7 +624,7 @@ struct VoiceToolProposal: Equatable, Sendable {
             break
         }
         let app = screen.app ?? targetApp
-        if VoiceAppIdentity.isPoki(app) { return "input in Poki" }
+        if VoiceAppIdentity.isPoki(app) { return "input in Ishoki" }
         switch action.kind {
         case .tap(let target), .longPress(let target):
             return sensitiveReason(for: target, hint: action.hintText, screen: screen, app: app, rules: rules)

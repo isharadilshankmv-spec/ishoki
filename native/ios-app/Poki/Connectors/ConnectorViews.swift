@@ -540,14 +540,14 @@ private struct ConnectorChoice: View {
         Button(action: pick) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.allo(.body)).foregroundStyle(chosen ? Tint.blue : Color(.tertiaryLabel))
+                    .font(.allo(.body)).foregroundStyle(chosen ? Tint.blueText : Color(.tertiaryLabel))
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(title).font(.allo(.body)).foregroundStyle(Color(.label))
                         if detected {
-                            Text("Detected").font(.allo(.caption, .semibold)).foregroundStyle(Tint.blue)
+                            Text("Detected").font(.allo(.caption, .semibold)).foregroundStyle(Tint.blueText)
                                 .padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(Tint.blue.opacity(0.12), in: .capsule)
+                                .background(Tint.blueText.opacity(0.12), in: .capsule)
                         }
                     }
                     Text(about).settingsFooter()

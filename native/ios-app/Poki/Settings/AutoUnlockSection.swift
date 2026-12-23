@@ -26,6 +26,10 @@ struct AutoUnlockSection: View {
                     .contentShape(.rect)
                 }
                 .accessibilityIdentifier("autoUnlock.updatePasscode")
+                Toggle(isOn: Binding(get: { setting.forAgents }, set: changeAgents)) {
+                    SettingsRow(title: "Unlock for Agents", symbol: "desktopcomputer")
+                }
+                .accessibilityIdentifier("autoUnlock.forAgents")
             }
             if setting.deletionFailed {
                 Button("Delete Saved Passcode", role: .destructive) { change(false) }
@@ -35,6 +39,9 @@ struct AutoUnlockSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Poki stores your passcode on this iPhone to unlock it for tasks you start in Poki. Turning this off deletes the passcode.")
                 Text("After restarting your iPhone, unlock it once yourself before Poki can unlock it automatically.")
+                if canEnable && setting.enabled {
+                    Text("Unlock for Agents: the computers you allowed, and tasks sent from your relay page, unlock this iPhone for their tasks too, and it is locked again when such a task ends. Steps that need your approval still wait for you. Your passcode never leaves this iPhone.")
+                }
                 if setting.deletionFailed {
                     Text("Poki couldn’t delete the saved passcode. Try again to turn off Automatic Unlock.")
                         .foregroundStyle(Tint.amberInk)
@@ -52,6 +59,14 @@ struct AutoUnlockSection: View {
     private func askThenShowForm() {
         Task {
             if await HistoryLock.shared.confirm(AppLocalization.text("Save your passcode for Automatic Unlock")) { showsPasscode = true }
+        }
+    }
+
+    /// Turning it on takes the same system prompt as saving the passcode: nothing that taps the screen can do it.
+    private func changeAgents(_ on: Bool) {
+        guard on else { setting.forAgents = false; return }
+        Task {
+            if await HistoryLock.shared.confirm(AppLocalization.text("Let your agents unlock this iPhone")) { setting.forAgents = true }
         }
     }
 

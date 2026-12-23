@@ -330,13 +330,13 @@ extension Computer {
                 return (best.centre, best)
             }
             throw ActionFailure(
-                message: "not_hittable: target falls inside the Dynamic Island safe-area cutout \(cutout.described); nothing was sent to avoid opening Poki's Live Activity. Tap a control outside the Dynamic Island",
+                message: "not_hittable: target falls inside the Dynamic Island safe-area cutout \(cutout.described); nothing was sent to avoid opening Ishoki's Live Activity. Tap a control outside the Dynamic Island",
                 delivery: .notSent
             )
         }
         if cutout.contains(p) {
             throw ActionFailure(
-                message: "not_hittable: [\(Int(p.x.rounded())), \(Int(p.y.rounded()))] falls inside the Dynamic Island safe-area cutout \(cutout.described); nothing was sent to avoid opening Poki's Live Activity. Tap a control outside the Dynamic Island",
+                message: "not_hittable: [\(Int(p.x.rounded())), \(Int(p.y.rounded()))] falls inside the Dynamic Island safe-area cutout \(cutout.described); nothing was sent to avoid opening Ishoki's Live Activity. Tap a control outside the Dynamic Island",
                 delivery: .notSent
             )
         }
@@ -1473,7 +1473,7 @@ extension Computer {
         let current = Self.sliderFraction(e.value, min: lo, max: hi)
         let given = spec["from"].flatMap { try? point($0) }
         guard let start = given ?? current.map({ Self.sliderPoint(e.frame, $0) }) else {
-            throw ActionFailure(message: "adjust: element \(ref) says no value Poki can place (\(e.value.map { "\"\($0)\"" } ?? "none")); give min and max for its range, or from: [x, y], the thumb's point on the screenshot", delivery: .notSent)
+            throw ActionFailure(message: "adjust: element \(ref) says no value Ishoki can place (\(e.value.map { "\"\($0)\"" } ?? "none")); give min and max for its range, or from: [x, y], the thumb's point on the screenshot", delivery: .notSent)
         }
         _ = try onScreen(start)
         var end = try onScreen(Self.sliderPoint(e.frame, target))

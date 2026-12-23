@@ -192,7 +192,7 @@ struct ShortcutEditor: View {
             HStack(spacing: 10) {
                 icon(id)
                 Text(verbatim: name).foregroundStyle(Color(.label)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "checkmark").font(.allo(.body, .semibold)).foregroundStyle(Tint.blue)
+                Image(systemName: "checkmark").font(.allo(.body, .semibold)).foregroundStyle(Tint.blueText)
                     .opacity(id == app ? 1 : 0).frame(width: 20)
             }
             .padding(.horizontal, 16).frame(minHeight: 44).contentShape(.rect)

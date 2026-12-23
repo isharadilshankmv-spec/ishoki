@@ -1580,7 +1580,7 @@ static BOOL PKSameWorkspace(PKWorkspace *a, PKWorkspace *b) {
     workspace.selectRight = [side isEqualToString:@"right"];
     int pid = workspace.selectRight ? workspace.rightPID : workspace.leftPID;
     if (pid == getpid()) {
-        if (code) *code = @"Poki is in the requested pane; select the other pane";
+        if (code) *code = @"Ishoki is in the requested pane; select the other pane";
         return nil;
     }
     int otherPID = workspace.selectRight ? workspace.leftPID : workspace.rightPID;
@@ -3486,10 +3486,10 @@ static NSString *PKDaemonReply(NSTimeInterval seconds, void (^send)(void (^)(NSE
     if (!session) return refused.code ?: @"no_session";
     PKDisplayGeometry display = self.displayGeometry;
     if (self.screenLocked || !self.isPokiSceneVisible || CGRectIsNull(display.peer) ||
-        ![_sessions isCurrent:session generation:generation]) return @"not sent: Poki's Split View is no longer visible";
+        ![_sessions isCurrent:session generation:generation]) return @"not sent: Ishoki's Split View is no longer visible";
     if (display.panePlacementKnown) {
         NSString *visiblePane = CGRectGetMidX(display.peer) > CGRectGetMidX(display.bounds) ? @"left" : @"right";
-        if (![visiblePane isEqualToString:pokiPane]) return @"not sent: Poki moved to the other pane";
+        if (![visiblePane isEqualToString:pokiPane]) return @"not sent: Ishoki moved to the other pane";
     }
 
     id proxy = [session daemonProxy];
@@ -3531,7 +3531,7 @@ static NSString *PKDaemonReply(NSTimeInterval seconds, void (^send)(void (^)(NSE
         [NSThread sleepForTimeInterval:pollWait];
         pollWait = MIN(0.25, pollWait * 1.6);
     } while (NSProcessInfo.processInfo.systemUptime < deadline);
-    return @"sent, no confirmation: the requested app was not verified beside Poki";
+    return @"sent, no confirmation: the requested app was not verified beside Ishoki";
 }
 
 /// Opens, brings forward or ends an app through testmanagerd, as XCUIApplication does inside a UI
@@ -3555,7 +3555,7 @@ static NSString *PKDaemonReply(NSTimeInterval seconds, void (^send)(void (^)(NSE
         NSString *targetSide = onLeft ? @"right" : onRight ? @"left" : @"opposite";
         if (task)
             return [NSString stringWithFormat:@"not sent: %@ was not confirmed in the task's %@ pane.", bundle, targetSide];
-        return [NSString stringWithFormat:@"not sent: keep Poki in Split View. Ask the owner to open %@ in the %@ pane, then look again.", bundle, targetSide];
+        return [NSString stringWithFormat:@"not sent: keep Ishoki in Split View. Ask the owner to open %@ in the %@ pane, then look again.", bundle, targetSide];
     }
     [self forgetFront];
     @try {

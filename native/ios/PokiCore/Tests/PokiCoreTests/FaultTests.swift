@@ -84,7 +84,7 @@ final class FaultTests: XCTestCase {
         let field = Field()
         field.install(wda)
         _ = await core.call("look", [:])
-        let text = "你好 Poki 2026，テスト 한글 ok"
+        let text = "你好 Ishoki 2026，テスト 한글 ok"
         let result = await core.call("do", ["actions": [["type": .string(text)]]])
         XCTAssertFalse(result.isError, result.text)
         XCTAssertEqual(field.value.value, text)
@@ -876,7 +876,7 @@ final class MailTestTests: XCTestCase {
         }
         let result = await core.call("do", ["actions": [["tap": 1]]])
         XCTAssertTrue(result.text.hasPrefix("app: Mail"), result.text)
-        XCTAssertTrue(result.text.contains("note: Poki was in front after the actions"), result.text)
+        XCTAssertTrue(result.text.contains("note: Ishoki was in front after the actions"), result.text)
         XCTAssertTrue(result.text.contains("Mail was brought back"), result.text)
         XCTAssertEqual(wda.bodies("POST /wda/apps/activate").first?["bundleId"]?.string, "com.apple.mobilemail")
         // Working in Poki on purpose is left alone.

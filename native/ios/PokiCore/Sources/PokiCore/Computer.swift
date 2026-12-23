@@ -819,7 +819,7 @@ final class Computer: @unchecked Sendable {
         let screenInfo = size.map { "   screen: \(Int($0.width.rounded()))x\(Int($0.height.rounded())) pt" } ?? ""
         var header = ["app: \(app)   read: \(iso8601UTC(readNowWall)) (\(reading.ms) ms)\(screenInfo)" + (notes.isEmpty ? "" : "   note: \(notes.joined(separator: "; "))")]
         if let side = reading.foreground?.pokiPane, side == "left" || side == "right" {
-            header.append("Duo Split View: Poki is on the \(side). The picture, elements and input are for the \(side == "left" ? "right" : "left") pane.")
+            header.append("Duo Split View: Ishoki is on the \(side). The picture, elements and input are for the \(side == "left" ? "right" : "left") pane.")
         }
         if jpeg != nil || fullPNG != nil {
             if let size {
@@ -924,7 +924,7 @@ final class Computer: @unchecked Sendable {
         lines += did.map { "did: \($0)" }
         if let error { lines.append("error: \(error)") }
         lines += extra
-        lines.append("poki: Poki is in front. The owner's chat is private, so this read has no screenshot or element numbers. Start the task in its app: do {launch: \"bundle id\"}, or do {run: \"name\"} for a saved skill. To search for an app, send {button: \"home\"} by itself to read the Home Screen.")
+        lines.append("poki: Ishoki is in front. The owner's chat is private, so this read has no screenshot or element numbers. Start the task in its app: do {launch: \"bundle id\"}, or do {run: \"name\"} for a saved skill. To search for an app, send {button: \"home\"} by itself to read the Home Screen.")
         return ToolResult(text: lines.joined(separator: "\n"), jpeg: nil, isError: error != nil, screen: "poki", waitingForOwner: fastVoiceDirect ? false : handoffWaiting, screenEvidence: [])
     }
 
@@ -1074,7 +1074,9 @@ final class Computer: @unchecked Sendable {
             return ToolResult(text: "Split View pane selection is unavailable in Fast Voice.", jpeg: nil, isError: true)
         }
         if local { authorizationRead = nil }
-        let earlyUnlock = await unlockBeforeSession(forLocalTask: local && localTask != nil, session: session, fastVoiceDirect: fastVoiceDirect)
+        // An outside agent's own call: the host unlocks for it only when the owner allowed agents to.
+        let agentAsks = !local && localTask == nil
+        let earlyUnlock = await unlockBeforeSession(forLocalTask: (local && localTask != nil) || agentAsks, session: session, fastVoiceDirect: fastVoiceDirect, forAgent: agentAsks)
         if earlyUnlock == .failed { return Self.unlockFailed }
         let until: Double
         let revision: UInt64?
@@ -1086,9 +1088,9 @@ final class Computer: @unchecked Sendable {
         async let locked = isLocked()
         var unlocked = false
         let decisionsClearForUnlock = fastVoiceDirect || (approvals.pending == nil && !handoffWaiting)
-        if localTask != nil, await locked, decisionsClearForUnlock {
+        if localTask != nil || agentAsks, await locked, decisionsClearForUnlock {
             if earlyUnlock == .unlocked { return Self.unlockFailed }
-            switch await unlockForLocalTask(until: until, fastVoiceDirect: fastVoiceDirect) {
+            switch await unlockForLocalTask(until: until, fastVoiceDirect: fastVoiceDirect, forAgent: agentAsks, session: session) {
             case .unlocked: unlocked = true
             case .failed: return Self.unlockFailed
             case .skipped: break
@@ -1140,7 +1142,7 @@ final class Computer: @unchecked Sendable {
             }
             result.text += "\nSplit View: \(selectedPane.side) is \(selectedPane.app); the other pane is \(selectedPane.other)."
             if config.isPoki(Foreground(bundleID: selectedPane.other, name: nil)) {
-                result.text += " Poki only controls the \(selectedPane.side) pane."
+                result.text += " Ishoki only controls the \(selectedPane.side) pane."
             } else {
                 result.text += " Use look with pane left or right before acting on the other app."
             }
@@ -1149,7 +1151,7 @@ final class Computer: @unchecked Sendable {
             if begins, let app = lastForeground { origin = (app, session, now()) } else if origin?.session == session { origin?.lastCall = now() }
         }
         if begins, let line = skillsLine() { result.text += "\n" + line }
-        if await locked, !unlocked { return lockedScreen(result) }
+        if await locked, !unlocked { return lockedScreen(result, agent: agentAsks) }
         if local, let revision, !PhoneOperationCancellation.stopped, !result.isError, let evidence = result.screenEvidence,
            host.currentRunner.automationRevision == revision {
             authorizationRead = (revision, localTask, evidence)
@@ -1157,10 +1159,13 @@ final class Computer: @unchecked Sendable {
         return result
     }
 
-    private func lockedScreen(_ result: ToolResult) -> ToolResult {
+    /// What an outside agent is told when the phone stayed locked for it.
+    static let agentUnlockHint = "It did not unlock for an agent: the owner turns that on in the app's settings (Automatic Unlock, then Unlock for Agents), or unlocks the phone by hand."
+
+    private func lockedScreen(_ result: ToolResult, agent: Bool = false) -> ToolResult {
         var result = result
         var lines = result.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        lines.insert("screen: locked (the owner has to unlock the phone before anything can be done)", at: min(1, lines.count))
+        lines.insert("screen: locked (the owner has to unlock the phone before anything can be done)" + (agent ? ". " + Self.agentUnlockHint : ""), at: min(1, lines.count))
         result.text = lines.joined(separator: "\n")
         result.waitingForOwner = true
         result.splitView = nil
@@ -1410,27 +1415,32 @@ final class Computer: @unchecked Sendable {
 
     /// The in-process transport can see the Lock Screen before the normal session can read it.
     /// Give the opted-in host that opportunity before asking it to start the normal session.
-    private func unlockBeforeSession(forLocalTask: Bool, session: String?, fastVoiceDirect: Bool = false) async -> AutoUnlockOutcome {
+    private func unlockBeforeSession(forLocalTask: Bool, session: String?, fastVoiceDirect: Bool = false, forAgent: Bool = false) async -> AutoUnlockOutcome {
         let decisionsClear = fastVoiceDirect || (approvals.pending == nil && !handoffWaiting)
         guard forLocalTask, runner.transport.reportsLockBeforeSession, !host.currentRunner.isRunning,
               selectedPane == nil || selectedPane?.session == session,
               decisionsClear, !PhoneOperationCancellation.stopped, await isLocked() else { return .skipped }
-        return await unlockForLocalTask(until: now() + config.toolDeadline, fastVoiceDirect: fastVoiceDirect)
+        return await unlockForLocalTask(until: now() + config.toolDeadline, fastVoiceDirect: fastVoiceDirect, forAgent: forAgent, session: session)
     }
 
-    private func unlockForLocalTask(until: Double, fastVoiceDirect: Bool = false) async -> AutoUnlockOutcome {
+    /// `forAgent`: the step came from an outside agent, not from a task the owner started on the phone.
+    /// The host then answers by the owner's own setting for agents, and the task that was unlocked for
+    /// locks the phone again when it ends (`lockAgainAfterAgentTask`).
+    private func unlockForLocalTask(until: Double, fastVoiceDirect: Bool = false, forAgent: Bool = false, session: String? = nil) async -> AutoUnlockOutcome {
         guard !PhoneOperationCancellation.stopped else { return .failed }
         let timeout = min(16, until - now() - config.readTimeout)
         let decisionsClear = fastVoiceDirect || (approvals.pending == nil && !handoffWaiting)
         guard timeout > 0, decisionsClear else { return .skipped }
         if fastVoiceDirect, selectedPane != nil { return .skipped }
         let outcome = (try? await withDeadline(timeout, "automatic unlock") { [host] in
-            fastVoiceDirect
+            if forAgent { return await host.unlockForAgentTask(timeout: timeout) }
+            return fastVoiceDirect
                 ? await host.unlockForFastVoice(timeout: timeout)
                 : await host.unlockForLocalTask(timeout: timeout)
         }) ?? .failed
         if PhoneOperationCancellation.stopped { return .failed }
         guard outcome != .skipped else { return .skipped }
+        if forAgent, outcome == .unlocked { agentUnlock = (session, now()) }
         if selectedPane != nil {
             invalidateWorkspaceRead()
             selectedPane = nil
@@ -1474,7 +1484,7 @@ final class Computer: @unchecked Sendable {
         guard !PhoneOperationCancellation.stopped else { return .blocked(Self.stoppedResult) }
         if wasStarting { runner.forgetRunner() }
         if let authorizationDeadline, now() >= authorizationDeadline {
-            return .blocked(ToolResult(text: "Poki stopped waiting for automation to be ready. Nothing was sent.", jpeg: nil, isError: true, waitingForOwner: waitedForOwner, runnerStarting: !waitedForOwner))
+            return .blocked(ToolResult(text: "Ishoki stopped waiting for automation to be ready. Nothing was sent.", jpeg: nil, isError: true, waitingForOwner: waitedForOwner, runnerStarting: !waitedForOwner))
         }
         if state.isRunning {
             if authorizationDeadline != nil {
@@ -1652,7 +1662,7 @@ final class Computer: @unchecked Sendable {
             } else if !fastVoiceDirect, let app, app != .bool(false), app != .null {
                 // Apps by Name is off (the app's Testing Options): the actions would go to whatever app is
                 // in front, so none is sent.
-                return ToolResult(text: "do: app is turned off on this phone (Apps by Name, in Poki's Testing Options); nothing was sent. Send the actions without app, starting with {launch: \"bundle id\"} when the app is not in front", jpeg: nil, isError: true)
+                return ToolResult(text: "do: app is turned off on this phone (Apps by Name, in Ishoki's Testing Options); nothing was sent. Send the actions without app, starting with {launch: \"bundle id\"} when the app is not in front", jpeg: nil, isError: true)
             }
             let actionSucceeded: PokiCore.ActionSucceeded?
             if let onActionSucceeded, actions.count > originalActionCount {
@@ -1881,7 +1891,9 @@ final class Computer: @unchecked Sendable {
         let harmless = actions.allSatisfy { $0["wait"] != nil || $0["wait_until"] != nil || $0["handoff"] != nil }
         let onlyButtons = actions.allSatisfy { $0["button"] != nil || $0["wait"] != nil }
         let authorization: AuthorizationWait = local ? (needsCurrentScreen ? .freshScreen : .ready) : .none
-        let earlyUnlock = await unlockBeforeSession(forLocalTask: local && localTask != nil && !harmless && !onlyButtons, session: session, fastVoiceDirect: fastVoiceDirect)
+        // An outside agent's own call: the host unlocks for it only when the owner allowed agents to.
+        let agentAsks = !local && localTask == nil && !byOwnersVoice
+        let earlyUnlock = await unlockBeforeSession(forLocalTask: ((local && localTask != nil) || agentAsks) && !harmless && !onlyButtons, session: session, fastVoiceDirect: fastVoiceDirect, forAgent: agentAsks)
         if earlyUnlock == .failed { return Self.unlockFailed }
         if earlyUnlock == .unlocked { started = now() }
         switch await waitForRunner(until: started + config.toolDeadline, authorization: authorization) {
@@ -1941,11 +1953,11 @@ final class Computer: @unchecked Sendable {
             return result
         }
         if !onlyButtons, await isLocked() {
-            guard localTask != nil, !harmless else {
+            guard localTask != nil || agentAsks, !harmless else {
                 return ToolResult(text: "screen: locked. Nothing was sent. The owner has to unlock the phone; call look once they have.", jpeg: nil, isError: true, waitingForOwner: true)
             }
             if earlyUnlock == .unlocked { return Self.unlockFailed }
-            switch await unlockForLocalTask(until: until, fastVoiceDirect: fastVoiceDirect) {
+            switch await unlockForLocalTask(until: until, fastVoiceDirect: fastVoiceDirect, forAgent: agentAsks, session: session) {
             case .unlocked:
                 if needsCurrentScreen {
                     return await readAndReply(until: until, full: true, error: "The iPhone unlocked. No requested action was sent. Call look before acting on the new screen.", fastVoiceDirect: fastVoiceDirect)
@@ -1953,7 +1965,7 @@ final class Computer: @unchecked Sendable {
             case .failed:
                 return Self.unlockFailed
             case .skipped:
-                return ToolResult(text: "screen: locked. Nothing was sent. The owner has to unlock the phone; call look once they have.", jpeg: nil, isError: true, waitingForOwner: true)
+                return ToolResult(text: "screen: locked. Nothing was sent. The owner has to unlock the phone; call look once they have." + (agentAsks ? " " + Self.agentUnlockHint : ""), jpeg: nil, isError: true, waitingForOwner: true)
             }
         }
         if selectedPane != nil, !harmless, !confirmedPaneRead {
@@ -1963,7 +1975,7 @@ final class Computer: @unchecked Sendable {
 
         // The approval card is in Poki: no input lands there, and the request waiting stays for the owner.
         if landsInPoki(actions) {
-            return ToolResult(text: "not_sent: \(CoreConfig.ownAppRefusal). Nothing was sent. Leave Poki first ({button: \"home\"} or {launch: \"bundle id\"}).", jpeg: nil, isError: true)
+            return ToolResult(text: "not_sent: \(CoreConfig.ownAppRefusal). Nothing was sent. Leave Ishoki first ({button: \"home\"} or {launch: \"bundle id\"}).", jpeg: nil, isError: true)
         }
 
         // Validate each number against the list its caller actually saw.
@@ -2477,7 +2489,7 @@ final class Computer: @unchecked Sendable {
             lastTreeAt = nil
             streamUnverifiedTarget = false
             if until - now() > config.readTimeout + 1,
-               let back = await bringBack(from: before, why: "after the actions (a tap near the top of the screen lands on Poki's Live Activity in the Dynamic Island)", check: false) {
+               let back = await bringBack(from: before, why: "after the actions (a tap near the top of the screen lands on Ishoki's Live Activity in the Dynamic Island)", check: false) {
                 result = await readAndReply(until: until, full: full, changes: true, checkingTouch: checkingTouch, did: did, error: error, extra: (approvedNote.map { [$0] } ?? []) + extra + [back], wantPicture: wantPicture, fullPicture: fullPicture)
             }
         }
@@ -2656,8 +2668,34 @@ final class Computer: @unchecked Sendable {
     }
 
     /// Ends the task: the app it began in comes to the front again (the home screen by the Home
-    /// button), and nothing is sent when it is in front already. nil when no task was open.
+    /// button), and nothing is sent when it is in front already. nil when no task was open. A phone
+    /// that was unlocked for this task's agent is locked again afterwards.
     func returnToOrigin() async -> String? {
+        let ending = origin
+        let ownersTask = recordingTask != nil
+        let line = await bringOriginBack()
+        guard let locked = await lockAgainAfterAgentTask(ending: ending?.session, ownersTask: ownersTask) else { return line }
+        return line.map { $0 + "; " + locked } ?? "finish: " + locked
+    }
+
+    /// The agent an unlock was made for, and when. One task's: an owner's task that begins, or
+    /// another session's, lets go of it, so it never locks a phone its owner is using.
+    private var agentUnlock: (session: String?, at: Double)?
+    static let agentUnlockLife: Double = 1800
+
+    private func lockAgainAfterAgentTask(ending session: String?, ownersTask: Bool) async -> String? {
+        guard let unlock = agentUnlock else { return nil }
+        agentUnlock = nil
+        guard !ownersTask, unlock.session == session, now() - unlock.at < Self.agentUnlockLife else { return nil }
+        return await lockNow() ? "the iPhone is locked again, as it was before this task" : "the iPhone could not be locked again; it locks by itself after its own time"
+    }
+
+    /// The side button's lock, sent as {button: "lock"} sends it.
+    func lockNow() async -> Bool {
+        (try? await runner.input("/wda/lock", [:], timeout: 8, countsAsMiss: false)) != nil
+    }
+
+    private func bringOriginBack() async -> String? {
         endHandoff()
         if let selectedPane {
             let exit = await selectPane("auto", session: selectedPane.session, until: now() + 3)
@@ -2749,9 +2787,9 @@ final class Computer: @unchecked Sendable {
         }
         do {
             _ = try await runner.call("POST", "/wda/apps/activate", ["bundleId": .string(app)], timeout: 4)
-            return "note: Poki was in front \(why); \(before?.describe ?? app) was brought back. Nothing was sent into Poki. Poki's Live Activity can still be open over the top of the screen for a few seconds: before tapping near the top again, wait ({wait: 2000}) and look, so the tap does not land on it once more."
+            return "note: Ishoki was in front \(why); \(before?.describe ?? app) was brought back. Nothing was sent into Ishoki. Ishoki's Live Activity can still be open over the top of the screen for a few seconds: before tapping near the top again, wait ({wait: 2000}) and look, so the tap does not land on it once more."
         } catch {
-            return "note: Poki was in front \(why), and \(before?.describe ?? app) could not be brought back (\(error)). Launch it, or ask the owner."
+            return "note: Ishoki was in front \(why), and \(before?.describe ?? app) could not be brought back (\(error)). Launch it, or ask the owner."
         }
     }
 
