@@ -584,7 +584,10 @@ public final class SkillStore: @unchecked Sendable {
     /// Who the Memory page writes as.
     public static let owner = "owner"
     /// The names that are not an agent's: the owner, a file the owner imported or restored, and Dream.
-    static func isReserved(_ name: String) -> Bool { [owner, "import", "restore", "dream", "ishoki", "poki"].contains(name.lowercased()) }
+    static func isReserved(_ name: String) -> Bool { [owner, "import", "restore", "dream"].contains(name.lowercased()) }
+    /// The app's own agent's name, now and before the rename. An outside agent cannot save under it, and it is
+    /// not reserved: what the app's agent saved keeps its name through an import.
+    static func isOwnName(_ name: String) -> Bool { ["ishoki", "poki"].contains(name.lowercased()) }
 
     private let lock = NSLock()
     private var file = MemoryFile()
@@ -2478,7 +2481,7 @@ extension PokiCore {
         let action = args["action"]?.string ?? "list"
         let name = args["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // A client's own name never passes for the owner, an import or Dream: those are the app's own.
-        let named = session.flatMap { clientNames.value[$0] }.flatMap { $0.isEmpty || SkillStore.isReserved($0) ? nil : $0 }
+        let named = session.flatMap { clientNames.value[$0] }.flatMap { $0.isEmpty || SkillStore.isReserved($0) || SkillStore.isOwnName($0) ? nil : $0 }
         let by = session == nil ? "Ishoki" : named ?? "an MCP client"
         func fail(_ text: String) -> ToolResult { ToolResult(text: "skills \(action): \(text)", jpeg: nil, isError: true) }
         let locked = "is locked by the owner: only they change or forget it, on Ishoki's Memory page"

@@ -18,4 +18,6 @@ File names, bundle identifiers (`nz.zheha.poki`) and the `poki://` link scheme s
 
 The parts of the repository this fork does not build or change are as they are in Poki, under Poki's terms: the Mac setup app (`desktop/`), the runner (`native/ios-runner/`) and the documents under `docs/`.
 
+Poki's own release, promotion and contributor workflows are not in this fork, so nothing here publishes to Poki's channels or asks its maintainers for anything. The iPhone app is built by `.github/workflows/web-control-ipa-xcode26.yml`, started by hand.
+
 For what the app does and how to set it up, see the [Poki repository](https://github.com/JosssphZhou/poki).
