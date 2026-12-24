@@ -1384,6 +1384,13 @@ final class VoiceModel {
     }
 
     private var dictation: Dictation?
+    /// Hands-free talk (VoiceHandsFree): the pause that sends what was said, and the longest a request
+    /// may run.
+    @ObservationIgnored private var handsFreeEndpoint: Task<Void, Never>?
+    @ObservationIgnored private var handsFreeLongest: Task<Void, Never>?
+    /// The owner ended the talk by voice ("goodbye", "stop listening", "close the app"): AppModel ends
+    /// it as the owner's own Stop does. Ishoki itself stays open.
+    var onOwnerEndedTalk: (@MainActor () -> Void)?
 
     func setBridge(_ text: String) -> Bool {
         guard let bridge = VoiceBridge(text) else { return false }
@@ -2082,6 +2089,8 @@ final class VoiceModel {
             dictation.cancel()
             self.dictation = nil
         }
+        handsFreeEndpoint?.cancel()
+        handsFreeLongest?.cancel()
         if usesLive, !usesCodexLive, ready, let link {
             ready = false
             keepOpen()
@@ -2590,30 +2599,45 @@ final class VoiceModel {
     func finishDictation(_ dictation: Dictation, read: @escaping @MainActor () async -> String) -> Task<Void, Never> {
         phase = .thinking
         let saidAt = time.moment()
+        handsFreeEndpoint?.cancel()
+        handsFreeLongest?.cancel()
         return Task {
             let text = await read()
             guard self.dictation === dictation else { return }
-            holdingMicrophone = false
+            // Hands-free, the microphone stays on between requests (so the talk may go on in the background).
+            holdingMicrophone = dictation.keepsMicrophone
             if dictationDraftLine, lines.last?.role == .you { lines.removeLast() }
             dictationDraftLine = false
-            guard !text.isEmpty else { phase = .listening; return }
+            guard !text.isEmpty else { phase = .listening; resumeHandsFree(dictation); return }
+            // "Goodbye", "stop listening", "close the app": the talk ends, Ishoki stays open. Not when it is
+            // part of a request ("text Sam goodbye"), nor a bare "goodbye" answering Ishoki's question.
+            let lastAnswer = lines.last(where: { $0.role == .poki })?.text
+            if VoiceEndTalk.isEndRequest(text, ishokiAskedQuestion: VoiceEndTalk.asksQuestion(lastAnswer)) {
+                lines.append(VoiceLine(role: .you, text: text))
+                log.add("voice", "dictation: the owner ended the talk by voice")
+                endTalkByVoice(dictation)
+                return
+            }
             let source = VoiceBehaviorClassifier.source(from: [:], transcript: text)
             let intent = VoiceBehaviorClassifier.classify(text: text, source: source)
             switch intent {
             case .noise:
                 log.add("voice", "dictation noise turn ended quietly")
                 phase = .listening
+                resumeHandsFree(dictation)
                 return
             case .nonOwner(let nonOwner):
                 lines.append(VoiceLine(role: .you, text: text))
                 log.add("voice", "dictation ignored non-owner source: \(nonOwner.rawValue)")
                 phase = .listening
+                resumeHandsFree(dictation)
                 return
             case .quietOnly:
                 lines.append(VoiceLine(role: .you, text: text))
                 quietMode = true
                 dictation.stopSpeaking()
                 phase = .listening
+                resumeHandsFree(dictation)
                 return
             case .command, .progressQuery, .cancelTask:
                 quietMode = false
@@ -2628,10 +2652,11 @@ final class VoiceModel {
                 lines.append(VoiceLine(role: .note, text: notice))
                 log.add("voice", "dictation refused spoken confirmation while on-device approval waits")
                 phase = .listening
+                resumeHandsFree(dictation)
                 return
             }
             guard let chat = AskPoki.chat else { phase = .lost(VoiceError.noBridge.words); return }
-            if chat.running { lines.append(VoiceLine(role: .note, text: AppLocalization.text(LocalizedStringResource("Poki is still on the last task.")))); phase = .listening; return }
+            if chat.running { lines.append(VoiceLine(role: .note, text: AppLocalization.text(LocalizedStringResource("Poki is still on the last task.")))); phase = .listening; resumeHandsFree(dictation); return }
             let before = chat.entries.count
             let callsBefore = chat.calls.count
             let chatStarted = time.moment()
@@ -2646,11 +2671,22 @@ final class VoiceModel {
                 if !batch.isEmpty { observedBatches.append((Array(batch), moment)) }
             }
             chat.send(spoken: text)
+            // A longer task: one short "on it" so the owner (perhaps driving) knows it was heard.
+            var workingNotice: Task<Void, Never>?
+            if dictation.handsFree, !quietMode, !muted {
+                workingNotice = Task { [weak self, weak dictation, time] in
+                    await time.sleep(VoiceHandsFree.workingNoticeAfter)
+                    guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .thinking, chat.running else { return }
+                    dictation.speak(VoiceHandsFree.workingNotice)
+                }
+            }
+            defer { workingNotice?.cancel() }
             while chat.running, self.dictation === dictation {
                 capturePhoneCalls(at: time.moment())
                 do { try await Task.sleep(for: .milliseconds(200)) }
                 catch { return }
             }
+            workingNotice?.cancel()
             guard self.dictation === dictation else { return }
             let chatFinished = time.moment()
             capturePhoneCalls(at: chatFinished)
@@ -2700,10 +2736,13 @@ final class VoiceModel {
             lines.append(VoiceLine(role: .poki, text: reply))
             if quietMode || muted {
                 phase = .listening
+                if resumeHandsFree(dictation) { return }
                 if inBackground { stop() }
             } else {
                 phase = .speaking
                 recordSpokenAnswer(at: time.moment())
+                // An "on it" still being said gives way to the answer.
+                dictation.stopSpeaking()
                 dictation.speak(reply.replacingOccurrences(of: "**", with: ""))
             }
         }
@@ -2721,6 +2760,8 @@ final class VoiceModel {
             return
         }
         let dictation = Dictation(notificationCenter: audioNotificationCenter)
+        dictation.handsFree = VoiceHandsFree.isOn(in: storage)
+        dictation.overMusic = VoiceHandsFree.listensOverMusic(in: storage)
         activateDictation(dictation, session: number, listen: dictation.listen)
     }
 
@@ -2730,6 +2771,7 @@ final class VoiceModel {
         do {
             try listen()
             phase = .hearing
+            beginHandsFreeHearing(dictation)
             sessionTurn = 0
             callActions.removeAll()
             recordDictationEntrySelected()
@@ -2750,15 +2792,94 @@ final class VoiceModel {
             if self.dictationDraftLine, self.lines.last?.role == .you { self.lines.removeLast() }
             self.lines.append(VoiceLine(role: .you, text: text))
             self.dictationDraftLine = true
+            if dictation.handsFree { self.scheduleHandsFreeEndpoint(dictation) }
+        }
+        dictation.onRecognitionEnded = { [weak self, weak dictation] heardWords in
+            guard let self, let dictation, self.dictation === dictation, self.phase == .hearing else { return }
+            if heardWords {
+                self.finishDictation(dictation, read: dictation.finish)
+            } else {
+                // iOS ended a silent request: listen on with a new one.
+                self.resumeHandsFree(dictation)
+            }
         }
         dictation.onSpoken = { [weak self, weak dictation] in
             guard let self, let dictation, self.dictation === dictation, self.phase == .speaking else { return }
             self.phase = .listening
+            if self.resumeHandsFree(dictation) { return }
             if self.inBackground { self.stop() }
         }
         dictation.onAudioInterrupted = { [weak self, weak dictation] in
             guard let self, let dictation, self.dictation === dictation else { return }
             self.stop(immediately: true)
+        }
+    }
+
+    // MARK: Hands-free talk
+
+    /// Hands-free: the owner paused after speaking, so what they said goes to Ishoki.
+    private func scheduleHandsFreeEndpoint(_ dictation: Dictation) {
+        handsFreeEndpoint?.cancel()
+        handsFreeEndpoint = Task { [weak self, weak dictation, time] in
+            await time.sleep(VoiceHandsFree.endOfRequestPause)
+            guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .hearing,
+                  !dictation.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            self.finishDictation(dictation, read: dictation.finish)
+        }
+    }
+
+    /// Hands-free: a request that runs on and on (singing in the music keeps adding words) is sent after
+    /// VoiceHandsFree.longestRequest; a silent one starts afresh.
+    private func beginHandsFreeHearing(_ dictation: Dictation) {
+        handsFreeEndpoint?.cancel()
+        handsFreeLongest?.cancel()
+        guard dictation.handsFree else { return }
+        handsFreeLongest = Task { [weak self, weak dictation, time] in
+            await time.sleep(VoiceHandsFree.longestRequest)
+            guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .hearing else { return }
+            if dictation.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.resumeHandsFree(dictation)
+            } else {
+                self.log.add("voice", "hands-free: the longest request was reached, sending it")
+                self.finishDictation(dictation, read: dictation.finish)
+            }
+        }
+    }
+
+    /// Hands-free: listen for the next request. False when hands-free is off or the microphone could not
+    /// start again (the talk then shows why).
+    @discardableResult
+    private func resumeHandsFree(_ dictation: Dictation) -> Bool {
+        guard dictation.handsFree, self.dictation === dictation else { return false }
+        do {
+            try dictation.listen()
+            holdingMicrophone = true
+            dictationDraftLine = false
+            phase = .hearing
+            beginHandsFreeHearing(dictation)
+            return true
+        } catch {
+            log.add("voice", "hands-free could not listen again code=\((error as NSError).code)")
+            holdingMicrophone = false
+            phase = .lost(VoiceError.reason(for: error))
+            return false
+        }
+    }
+
+    /// The owner said goodbye: a short spoken word, then the talk ends as the owner's own Stop does.
+    /// Only the voice stops; Ishoki stays open, and a task already running goes on.
+    private func endTalkByVoice(_ dictation: Dictation?) {
+        handsFreeEndpoint?.cancel()
+        handsFreeLongest?.cancel()
+        let end: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            if let onOwnerEndedTalk = self.onOwnerEndedTalk { onOwnerEndedTalk() } else { self.stop() }
+        }
+        guard let dictation, !quietMode, !muted else { end(); return }
+        phase = .speaking
+        Task { [weak dictation] in
+            await dictation?.speakAndWait(VoiceHandsFree.endedNotice)
+            end()
         }
     }
 
@@ -6245,6 +6366,12 @@ extension VoiceModel {
         let finalMs = max(0, Int((endpointAt - fastTranscriptionStart) * 1000))
         guard cleaned.rangeOfCharacter(from: .alphanumerics) != nil else {
             startNextFastVoiceTranscription(session: number)
+            return
+        }
+        // "Goodbye", "stop listening", "close the app" on their own: the talk ends, Ishoki stays open.
+        if VoiceEndTalk.isEndRequest(cleaned, ishokiAskedQuestion: false) {
+            log.add("voice", "fast voice: the owner ended the talk by voice")
+            if let onOwnerEndedTalk { onOwnerEndedTalk() } else { stop(ifOwningSession: number) }
             return
         }
         let wasExecuting = fastVoiceExecutingTurn != nil

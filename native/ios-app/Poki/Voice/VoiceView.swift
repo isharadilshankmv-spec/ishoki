@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct VoiceView: View {
@@ -9,6 +10,9 @@ struct VoiceView: View {
     @AppStorage(FieldDictation.buttonKey) private var dictationButton = FieldDictation.buttonShown
     @State private var modelVersion = ModelKeys.saved
     @State private var pickingModel: ModelUse?
+    @State private var handsFree = VoiceHandsFree.isOn()
+    @State private var overMusic = VoiceHandsFree.listensOverMusic()
+    @State private var microphoneMode = VoiceHandsFree.microphoneModeName
 
     private var voice: VoiceModel { app.voice }
 
@@ -52,6 +56,7 @@ struct VoiceView: View {
                         speakerRow
                     }
                 }
+                handsFreeSettings
                 preferences
             }
             .padding(.horizontal, 16)
@@ -61,7 +66,15 @@ struct VoiceView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(AppLocalization.text("Voice Interaction"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { fastVoiceEnabled = FastVoiceSettings.isEnabled(in: app.storage) }
+        .onAppear {
+            fastVoiceEnabled = FastVoiceSettings.isEnabled(in: app.storage)
+            handsFree = VoiceHandsFree.isOn(in: app.storage)
+            overMusic = VoiceHandsFree.listensOverMusic(in: app.storage)
+            microphoneMode = VoiceHandsFree.microphoneModeName
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            microphoneMode = VoiceHandsFree.microphoneModeName
+        }
         .onReceive(NotificationCenter.default.publisher(for: ModelKeys.changed)) { _ in modelVersion = ModelKeys.saved }
         .sheet(item: $pickingModel) { use in
             VoiceModelChoices(use: use, storage: app.storage)
@@ -150,6 +163,41 @@ struct VoiceView: View {
         .buttonStyle(PressedDimStyle())
         .disabled(route == nil)
         .accessibilityIdentifier("voice.speaker")
+    }
+
+    /// Hands-free talk and listening over music (VoiceHandsFree). They apply from the next talk.
+    private var handsFreeSettings: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            group("Hands-Free") {
+                Toggle(isOn: $handsFree) { SettingsLabel("Hands-Free Talk", systemImage: "ear") }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .onChange(of: handsFree) { _, on in VoiceHandsFree.setOn(on, in: app.storage) }
+                    .accessibilityIdentifier("voice.handsFree")
+                VoiceRowDivider()
+                Toggle(isOn: $overMusic) { SettingsLabel("Listen Over Music", systemImage: "music.note") }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .onChange(of: overMusic) { _, on in VoiceHandsFree.setListensOverMusic(on, in: app.storage) }
+                    .accessibilityIdentifier("voice.overMusic")
+                VoiceRowDivider()
+                Button {
+                    // iOS's own Mic Mode picker (Control Center): Voice Isolation keeps only the owner's voice.
+                    AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+                } label: {
+                    VoiceSettingsRow(title: Text("Microphone Mode"), symbol: "mic") {
+                        HStack(spacing: 7) {
+                            Text(verbatim: microphoneMode)
+                            VoiceChevron()
+                        }
+                    }
+                }
+                .buttonStyle(PressedDimStyle())
+                .accessibilityIdentifier("voice.microphoneMode")
+            }
+            Text("Hands-free, Ishoki listens by itself: pause and it acts on what you said, then it listens again, until you say goodbye, stop listening or close the app (only the voice stops). Over music, the music keeps playing, dips while you speak, and your voice is picked out of it. For the cleanest result choose Voice Isolation in Microphone Mode while Ishoki is listening. Siri: \u{201C}Turn on Ishoki\u{201D}, \u{201C}Turn off Ishoki\u{201D}.")
+                .font(.allo(.footnote))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+        }
     }
 
     private var preferences: some View {

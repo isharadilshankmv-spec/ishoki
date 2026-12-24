@@ -640,6 +640,8 @@ final class AppModel {
                                     ended: { [weak self] in self?.talkEnded() },
                                     endFromLiveActivity: { [weak self] in self?.stopFromOutside(AppModel.liveActivityEnd) })
         voice.onFastVoicePrepare = { [weak self] in self?.warmUpForFastVoice() }
+        // "Goodbye" or "stop listening" said to Ishoki: the talk ends as the owner's own Stop; Ishoki stays open.
+        voice.onOwnerEndedTalk = { [weak self] in self?.stopTalkByOwner() }
         // One pump for the app's whole life. Cancelling a task that reads an AsyncStream ends the
         // stream for good, so a pump per session would go silent after the first Turn off (no steps,
         // no approvals, no relay state in the log, which is what happened on the phone).

@@ -2,9 +2,65 @@ import AppIntents
 import AVFAudio
 import UIKit
 
-extension TalkHereIntent: ForegroundContinuableIntent {
+/// Starting a talk from Siri, Shortcuts, the Action Button or a control. Ishoki Voice also ends a talk that
+/// is on (run it again to stop); Turn On Ishoki only starts one.
+protocol IshokiTalkIntent: ForegroundContinuableIntent {}
+
+extension TalkHereIntent: IshokiTalkIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
+        try await startTalk(endingOne: true)
+    }
+}
+
+/// "Hey Siri, turn on Ishoki": the talk starts, hands-free (Settings › Voice Interaction); when it is
+/// already on, it stays on.
+struct TurnOnIshokiIntent: AudioRecordingIntent, LiveActivityIntent, IshokiTalkIntent {
+    static let title = LocalizedStringResource("Turn On Ishoki", table: "Entry")
+    static let description = IntentDescription(
+        LocalizedStringResource("Ishoki starts listening, hands-free, also over music. Say goodbye or stop listening to end it.", table: "Entry"),
+        searchKeywords: [LocalizedStringResource("Talk", table: "Entry"), LocalizedStringResource("Microphone", table: "Entry")]
+    )
+    static let isDiscoverable = true
+    static let openAppWhenRun = false
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await startTalk(endingOne: false)
+    }
+}
+
+/// "Hey Siri, turn off Ishoki": only the listening stops. Ishoki stays open, and a task already running
+/// goes on.
+struct TurnOffIshokiIntent: AppIntent {
+    static let title = LocalizedStringResource("Turn Off Ishoki", table: "Entry")
+    static let description = IntentDescription(
+        LocalizedStringResource("Ishoki stops listening. The app stays open and a task already running goes on.", table: "Entry")
+    )
+    static let isDiscoverable = true
+    static let openAppWhenRun = false
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let app = AskPoki.app, app.voice.isOn else {
+            return .result(dialog: IntentDialog(LocalizedStringResource("Ishoki wasn’t listening.", table: "Entry")))
+        }
+        AppLog.shared.add("voice", "Turn Off Ishoki ended the talk")
+        app.stopTalkByOwner()
+        return .result(dialog: IntentDialog(LocalizedStringResource("Ishoki stopped listening.", table: "Entry")))
+    }
+}
+
+extension IshokiTalkIntent {
+    @MainActor
+    func startTalk(endingOne: Bool) async throws -> IntentResultContainer<Never, Never, Never, Never> {
         let keeper = AskPoki.app?.background
         keeper?.beginRecordingIntent()
         defer { keeper?.endRecordingIntent() }
@@ -21,6 +77,10 @@ extension TalkHereIntent: ForegroundContinuableIntent {
         }
         if app.voice.finishOpeningDictation() { return .result() }
         if app.voice.isOn {
+            guard endingOne else {
+                AppLog.shared.add("voice", "Turn On Ishoki: already listening")
+                return .result()
+            }
             AppLog.shared.add("voice", "Ishoki Voice ended the talk")
             app.stopTalkByOwner()
             return .result()

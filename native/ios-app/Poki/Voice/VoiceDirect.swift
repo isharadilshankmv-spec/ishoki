@@ -510,6 +510,25 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
     var onHeard: ((String) -> Void)?
     var onSpoken: (() -> Void)?
     var onAudioInterrupted: (() -> Void)?
+    /// Hands-free (VoiceHandsFree): the request's recognition ended by itself (iOS stops one after a
+    /// long silence, or the microphone's route changed); true when it had heard words.
+    var onRecognitionEnded: ((Bool) -> Void)?
+
+    /// Hands-free talk: finish() keeps the microphone and the audio session on and listen() starts the
+    /// next request on them, so the talk goes on between requests, in the background and over music.
+    var handsFree = false
+    /// Listen over music (VoiceHandsFree): the session mixes with other audio, stays on when music
+    /// starts, and voice processing picks the owner's voice out of it.
+    var overMusic = false
+    /// The engine and the audio session are on (between requests too, when hands-free).
+    private(set) var capturing = false
+    /// Between requests (hands-free) the microphone keeps running, so Ishoki stays allowed to listen in
+    /// the background: the talk holds the microphone the whole time.
+    var keepsMicrophone: Bool { handsFree && capturing }
+    private let feed = DictationFeed()
+    private var requestGeneration = 0
+    private var lastUtterance: ObjectIdentifier?
+    private var engineObserver: NSObjectProtocol?
 
     init(notificationCenter: NotificationCenter = .default) {
         self.notificationCenter = notificationCenter
@@ -520,6 +539,7 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
 
     isolated deinit {
         removeAudioObservers()
+        if let engineObserver { notificationCenter.removeObserver(engineObserver) }
     }
 
     static func allowed() async -> Bool {
@@ -563,17 +583,37 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
         speaker.stopSpeaking(at: .immediate)
         heard = ""
         guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { throw VoiceError.realtime(0, AppLocalization.text(LocalizedStringResource("Speech recognition is not available right now."))) }
+        // Hands-free, between requests: the microphone is still on, so only a new request starts.
+        if capturing, engine.isRunning {
+            startRequest(recognizer)
+            return
+        }
+        if capturing { stopListening() }
         let audio = AVAudioSession.sharedInstance()
-        try audio.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        if overMusic {
+            // Mixes with music, a podcast or navigation: they go on, and do not stop Ishoki either.
+            try audio.setCategory(.playAndRecord, mode: .voiceChat, options: VoiceHandsFree.overMusicOptions)
+        } else {
+            try audio.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        }
         try audio.setActive(true)
         observeAudioLifecycle()
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-        self.request = request
         let input = engine.inputNode
         input.removeTap(onBus: 0)
-        Self.tap(input, into: request)
+        if overMusic {
+            // Echo and noise reduction, and Voice Isolation when the owner chose it in Control Center:
+            // the owner's voice comes through, the music much less.
+            do {
+                if !input.isVoiceProcessingEnabled { try input.setVoiceProcessingEnabled(true) }
+                VoiceHandsFree.configureVoiceProcessing(input)
+            } catch {
+                AppLog.shared.add("voice", "dictation voice processing unavailable code=\((error as NSError).code); listening without it")
+            }
+        } else if input.isVoiceProcessingEnabled {
+            try? input.setVoiceProcessingEnabled(false)
+        }
+        Self.tap(input, into: feed)
+        capturing = true
         engine.prepare()
         do {
             try engine.start()
@@ -581,34 +621,103 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
             stopListening()
             throw error
         }
-        recognition = Self.recognize(recognizer, request) { [weak self] text in
-            self?.heard = text
-            self?.onHeard?(text)
-        }
+        observeEngine()
+        startRequest(recognizer)
+        AppLog.shared.add("voice", "dictation listening handsFree=\(handsFree) overMusic=\(overMusic) otherAudio=\(audio.isOtherAudioPlaying) voiceProcessing=\(input.isVoiceProcessingEnabled) micMode=\(VoiceHandsFree.microphoneModeName)")
+    }
+
+    /// A new recognition request on the running microphone.
+    private func startRequest(_ recognizer: SFSpeechRecognizer) {
+        recognition?.cancel()
+        heard = ""
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        self.request = request
+        requestGeneration += 1
+        let generation = requestGeneration
+        feed.set(request)
+        recognition = Self.recognize(recognizer, request, heard: { [weak self] text in
+            guard let self, self.requestGeneration == generation else { return }
+            self.heard = text
+            self.onHeard?(text)
+        }, ended: { [weak self] in
+            // Ended by itself while still listening (not by finish()): tell the talk.
+            guard let self, self.requestGeneration == generation, self.request != nil, self.handsFree else { return }
+            self.onRecognitionEnded?(!self.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        })
     }
 
     // The audio tap and the recognizer call back on their own threads, so their blocks are made outside
     // the main actor.
-    nonisolated private static func tap(_ input: AVAudioInputNode, into request: SFSpeechAudioBufferRecognitionRequest) {
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in request.append(buffer) }
+    nonisolated private static func tap(_ input: AVAudioInputNode, into feed: DictationFeed) {
+        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in feed.append(buffer) }
     }
 
     nonisolated private static func recognize(_ recognizer: SFSpeechRecognizer, _ request: SFSpeechAudioBufferRecognitionRequest,
-                                              heard: @escaping @MainActor (String) -> Void) -> SFSpeechRecognitionTask {
-        recognizer.recognitionTask(with: request) { result, _ in
-            guard let text = result?.bestTranscription.formattedString else { return }
-            Task { @MainActor in heard(text) }
+                                              heard: @escaping @MainActor (String) -> Void,
+                                              ended: @escaping @MainActor () -> Void) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            if let text = result?.bestTranscription.formattedString {
+                Task { @MainActor in heard(text) }
+            }
+            if error != nil || result?.isFinal == true {
+                Task { @MainActor in ended() }
+            }
         }
     }
 
-    /// Stops listening; the words heard so far (a moment later, for the last ones).
+    /// The microphone's route or format changed (the car connected, AirPods came out): the engine stops
+    /// by itself, so start it again with the new format and a fresh request.
+    private func observeEngine() {
+        if let engineObserver { notificationCenter.removeObserver(engineObserver) }
+        engineObserver = notificationCenter.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.capturing else { return }
+                let wasHearing = self.request != nil
+                AppLog.shared.add("voice", "dictation engine configuration change; restarting the microphone hearing=\(wasHearing)")
+                self.engine.stop()
+                self.engine.inputNode.removeTap(onBus: 0)
+                Self.tap(self.engine.inputNode, into: self.feed)
+                self.engine.prepare()
+                do {
+                    try self.engine.start()
+                    guard wasHearing else { return }
+                    let said = self.heard.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !said.isEmpty, self.handsFree {
+                        self.onRecognitionEnded?(true)
+                    } else if let recognizer = SFSpeechRecognizer(), recognizer.isAvailable {
+                        self.startRequest(recognizer)
+                    }
+                } catch {
+                    AppLog.shared.add("voice", "dictation microphone did not start again code=\((error as NSError).code)")
+                    self.cancel()
+                    self.onAudioInterrupted?()
+                }
+            }
+        }
+    }
+
+    /// Stops listening; the words heard so far (a moment later, for the last ones). Hands-free, the
+    /// microphone stays on for the next request.
     func finish() async -> String {
-        stopListening()
+        if handsFree, capturing {
+            endRequest()
+        } else {
+            stopListening()
+        }
         let recognition = self.recognition
         self.recognition = nil
         try? await Task.sleep(for: .milliseconds(600))
         recognition?.cancel()
         return heard.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The request gets no more audio; the microphone goes on (nothing is heard until the next listen()).
+    private func endRequest() {
+        feed.set(nil)
+        request?.endAudio()
+        request = nil
     }
 
     func cancel() {
@@ -623,13 +732,13 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
         removeAudioObservers()
         audioObservers.append(notificationCenter.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard self?.request != nil else { return }
+                guard let self, self.request != nil || self.capturing else { return }
                 VoiceAudioSessionLog.logRouteChange(source: "dictation", notification: note)
             }
         })
         audioObservers.append(notificationCenter.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, self.request != nil else { return }
+                guard let self, self.request != nil || self.capturing else { return }
                 guard let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                       let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
                 let rawReason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
@@ -664,9 +773,14 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
         })
         audioObservers.append(notificationCenter.addObserver(forName: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
-                guard let self, self.request != nil else { return }
+                guard let self, self.request != nil || self.capturing else { return }
                 guard let raw = note.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt,
                       let type = AVAudioSession.SilenceSecondaryAudioHintType(rawValue: raw) else { return }
+                if self.overMusic {
+                    // Music started (or stopped) in another app: keep listening over it.
+                    VoiceAudioSessionLog.logSecondaryAudioHint(source: "dictation", began: type == .begin, action: "keep_listening_over_music")
+                    return
+                }
                 if type == .begin {
                     VoiceAudioSessionLog.logSecondaryAudioHint(source: "dictation", began: true, action: "release_audio")
                     self.cancel()
@@ -685,11 +799,16 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
 
     private func stopListening() {
         removeAudioObservers()
-        guard let request else { return }
+        if let engineObserver { notificationCenter.removeObserver(engineObserver) }
+        engineObserver = nil
+        feed.set(nil)
+        let request = self.request
         self.request = nil
+        guard request != nil || capturing else { return }
+        capturing = false
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
-        request.endAudio()
+        request?.endAudio()
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             VoiceAudioSessionLog.logSessionDeactivated(source: "dictation", notifyOthers: true)
@@ -702,6 +821,8 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
     func speak(_ text: String) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        // Only the last thing said ends the speaking (an earlier "on it" finishing does not).
+        lastUtterance = ObjectIdentifier(utterance)
         speaker.speak(utterance)
     }
 
@@ -721,6 +842,30 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
     func stopSpeaking() { speaker.stopSpeaking(at: .immediate) }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.onSpoken?() }
+        let finished = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard self.lastUtterance == nil || self.lastUtterance == finished else { return }
+            self.onSpoken?()
+        }
+    }
+}
+
+/// The request the microphone's tap feeds. Hands-free talk swaps it between requests (and sets none
+/// while Ishoki thinks and speaks) without stopping the microphone.
+final class DictationFeed: @unchecked Sendable {
+    private let lock = NSLock()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+
+    func set(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.lock()
+        self.request = request
+        lock.unlock()
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        let current = request
+        lock.unlock()
+        current?.append(buffer)
     }
 }

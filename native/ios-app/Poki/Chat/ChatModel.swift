@@ -562,6 +562,7 @@ final class ChatModel {
     // MARK: Sending
 
     func send(_ text: String, inSplitView: Bool = false) {
+        spokenTask = false
         // Words typed while a question waits are the owner's own answer to it.
         if waitingQuestion != nil { answer(text, picked: false); return }
         send(text, again: false, inSplitView: inSplitView)
@@ -570,8 +571,12 @@ final class ChatModel {
     /// A task Voice dictation sends: Voice waits for the task's end to speak the reply, and nobody looks
     /// at the chat to answer a question, so the model gets neither ask_user nor the prompt that asks.
     func send(spoken text: String) {
+        spokenTask = true
         send(text, again: false, asking: false)
     }
+
+    /// The task now sent was spoken (Voice): its instructions add VoiceHandsFree.spokenTaskNote.
+    @ObservationIgnored private var spokenTask = false
 
     var countedScrollQuestion: UUID? {
         guard kind == .poki, let last = entries.last, case .poki = last.kind,
@@ -586,6 +591,7 @@ final class ChatModel {
     /// A message with photos or PDFs from the plus menu: the model reads their pictures with the words.
     /// The words may be left out.
     func send(_ text: String, attachments: [ChatAttachment], replyingTo: UUID? = nil) {
+        spokenTask = false
         if waitingQuestion != nil {
             if !attachments.isEmpty {
                 add(.note(.problem(Self.attachmentsNotAllowedWithAnswerMessage)))
@@ -1054,9 +1060,12 @@ final class ChatModel {
         let phoneTools = splitSession != nil ? [] : PhoneTools.tools(clear: clearStep)
         loop.connectorTools = connectorTools + phoneTools
         let phoneNote: String? = phoneTools.isEmpty ? nil : PhoneTools.instructions
+        // Said out loud: plan and finish the whole task, and answer in a few spoken sentences.
+        let spokenNote: String? = spokenTask ? VoiceHandsFree.spokenTaskNote : nil
+        spokenTask = false
         let instructions = [context.text, restoredContext, prepared.continuation,
                             Harness.connectorInstructions(connectorTools.isEmpty ? [] : MCPConnectors.shared.connected.map(\.name)),
-                            phoneNote].compactMap { $0 }.joined(separator: "\n\n")
+                            phoneNote, spokenNote].compactMap { $0 }.joined(separator: "\n\n")
         return await loop.run(prepared.message.isEmpty ? Self.picturesOnly : prepared.message,
                                      images: prepared.images, instructions: instructions, maxTurns: Self.maxTurns,
                                      includeMemoryAttribution: includeMemoryAttribution,

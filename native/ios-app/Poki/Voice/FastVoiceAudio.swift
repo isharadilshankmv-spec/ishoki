@@ -136,7 +136,9 @@ final class SystemFastVoiceAudioSessionAdapter: FastVoiceAudioSessionAdapter {
     func configureForBackgroundCapture() throws {
         // Match OpeningVoiceAudio's activation and balance its WebRTC activation count on release.
         try VoiceLink.deactivateAudioSessionIfActive()
-        try VoiceLink.activateAudioSession(configure: true)
+        // Over music the session mixes: a session that would stop the music cannot start in the
+        // background (Siri) while it plays.
+        try VoiceLink.activateAudioSession(configure: true, mixWithOthers: VoiceHandsFree.listensOverMusic())
         ownsVoiceLinkActivation = true
     }
 
@@ -144,11 +146,14 @@ final class SystemFastVoiceAudioSessionAdapter: FastVoiceAudioSessionAdapter {
         // Release any lingering WebRTC RTCAudioSession left active by a prior Standard Voice session
         // so VoiceProcessingIO cannot collide with AVAudioEngine or produce zero_input PCM.
         try VoiceLink.deactivateAudioSessionIfActive()
-        // Foreground Fast Voice does not need voice-chat echo cancellation or ducking.
+        // Foreground Fast Voice does not need voice-chat echo cancellation or ducking. Over music
+        // (VoiceHandsFree) it mixes with the other audio instead of stopping it.
         try session.setCategory(
             .playAndRecord,
             mode: .default,
-            options: [.defaultToSpeaker, .allowBluetoothHFP]
+            options: VoiceHandsFree.listensOverMusic()
+                ? [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP]
+                : [.defaultToSpeaker, .allowBluetoothHFP]
         )
         do {
             try session.setPreferredIOBufferDuration(0.02)
@@ -386,6 +391,9 @@ final class FastVoiceAudio {
     private let isInputMuted: @MainActor () -> Bool
     private let zeroInputWatchEnabled: Bool
     private let foregroundRoute: @MainActor () -> String?
+    /// Keep listening when other audio plays (VoiceHandsFree.listensOverMusic) instead of giving the
+    /// microphone back.
+    private let listensOverMusic: @MainActor () -> Bool
     private var recoveryTask: Task<Void, Never>?
     private var engineObserver: NSObjectProtocol?
 
@@ -429,8 +437,14 @@ final class FastVoiceAudio {
         zeroInputWatchEnabled: Bool? = nil,
         foregroundRoute: (@MainActor () -> String?)? = nil,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        isInputMuted: @escaping @MainActor () -> Bool = { AVAudioApplication.shared.isInputMuted }
+        isInputMuted: @escaping @MainActor () -> Bool = { AVAudioApplication.shared.isInputMuted },
+        listensOverMusic: (@MainActor () -> Bool)? = nil
     ) {
+        // A test's own audio session keeps the yielding it checks unless it asks otherwise.
+        let injectedSession = sessionAdapter != nil
+        let fallback: @MainActor () -> Bool
+        if injectedSession { fallback = { false } } else { fallback = { VoiceHandsFree.listensOverMusic() } }
+        self.listensOverMusic = listensOverMusic ?? fallback
         self.sessionAdapter = sessionAdapter ?? SystemFastVoiceAudioSessionAdapter()
         self.engineAdapter = engineAdapter ?? SystemFastVoiceAudioEngineAdapter()
         self.notificationCenter = notificationCenter
@@ -509,9 +523,16 @@ final class FastVoiceAudio {
 
     private var expectedRecoveryRoute: String?
 
+    /// The engine may be rebuilt: never after giving the microphone back, and, unless listening over
+    /// music, not while other audio plays.
+    private func mayRestartEngine(_ state: VoiceAudioSessionPolicy.SessionAudioState) -> Bool {
+        if listensOverMusic() { return !policy.yieldedToExternalMedia }
+        return policy.shouldAllowEngineConfigurationRestart(sessionState: state)
+    }
+
     private func scheduleSilentInputRecovery() {
         guard zeroInputWatchEnabled, !isInputMuted(), let route = foregroundRoute(),
-              policy.shouldAllowEngineConfigurationRestart(sessionState: sessionAdapter.currentSessionState()) else { return }
+              mayRestartEngine(sessionAdapter.currentSessionState()) else { return }
         expectedRecoveryRoute = route
         let expected = generation
         for name in [UIApplication.willResignActiveNotification, AVAudioSession.routeChangeNotification] {
@@ -540,7 +561,7 @@ final class FastVoiceAudio {
             guard let self, !Task.isCancelled, self.isRunning, self.generation == expected,
                   !self.hasObservedNonZeroInput, !self.isInputMuted(),
                   let currentRoute = self.foregroundRoute(), currentRoute == self.expectedRecoveryRoute,
-                  self.policy.shouldAllowEngineConfigurationRestart(sessionState: self.sessionAdapter.currentSessionState())
+                  self.mayRestartEngine(self.sessionAdapter.currentSessionState())
             else { return }
             guard !self.hasSustainedSilence else {
                 AppLog.shared.add("voice", "fast voice stopped after sustained zero input")
@@ -726,6 +747,11 @@ final class FastVoiceAudio {
 
     private func handleSecondaryAudioHint(_ hint: AVAudioSession.SilenceSecondaryAudioHintType?) {
         guard isRunning, let hint else { return }
+        if listensOverMusic() {
+            // Music started (or stopped) in another app: keep listening over it.
+            AppLog.shared.add("voice", "fast voice keeps listening over other audio (hint=\(hint == .begin ? "begin" : "end"))")
+            return
+        }
         if policy.handleSecondaryAudioHint(type: hint) == .releaseSession {
             let state = sessionAdapter.currentSessionState()
             let notifyEvent = onAudioLifecycleEvent
@@ -767,7 +793,7 @@ final class FastVoiceAudio {
     private func handleConfigurationChange() {
         guard isRunning else { return }
         let state = sessionAdapter.currentSessionState()
-        guard policy.shouldAllowEngineConfigurationRestart(sessionState: state) else {
+        guard mayRestartEngine(state) else {
             let notifyEvent = onAudioLifecycleEvent
             let notifyLegacy = onExternalMediaInterruption
             stop()

@@ -88,6 +88,14 @@ struct PokiShortcuts: AppShortcutsProvider {
                     phrases: ["\(.applicationName) Voice", "Talk to \(.applicationName)", "Start talking to \(.applicationName)",
                               "Hi \(.applicationName)", "Hey \(.applicationName)"],
                     shortTitle: LocalizedStringResource("Poki Voice", table: "Entry"), systemImageName: "waveform.circle")
+        AppShortcut(intent: TurnOnIshokiIntent(),
+                    phrases: ["Turn on \(.applicationName)", "Turn \(.applicationName) on", "Start \(.applicationName)",
+                              "Wake up \(.applicationName)", "\(.applicationName) listen", "Start listening with \(.applicationName)"],
+                    shortTitle: LocalizedStringResource("Turn On Ishoki", table: "Entry"), systemImageName: "ear")
+        AppShortcut(intent: TurnOffIshokiIntent(),
+                    phrases: ["Turn off \(.applicationName)", "Turn \(.applicationName) off", "Stop \(.applicationName)",
+                              "\(.applicationName) stop listening", "Tell \(.applicationName) to stop listening"],
+                    shortTitle: LocalizedStringResource("Turn Off Ishoki", table: "Entry"), systemImageName: "ear.trianglebadge.exclamationmark")
         AppShortcut(intent: SendTaskToPokiIntent(),
                     phrases: ["Send a task to \(.applicationName)", "Give \(.applicationName) a task"],
                     shortTitle: LocalizedStringResource("Send Task", table: "Entry"), systemImageName: "paperplane")
