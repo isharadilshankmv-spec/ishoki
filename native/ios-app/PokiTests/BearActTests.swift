@@ -6,6 +6,7 @@ import RealityKit
 final class BearActTests: XCTestCase {
     @MainActor
     func testRemovingPartiallyFadedHeadwearDoesNotIncreaseOpacity() async throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "BearOutfit-beanie", withExtension: "usdz") == nil, "Ishoki has no bear outfits: they went with the bear")
         let url = try XCTUnwrap(Bundle.main.url(forResource: "BearOutfit-beanie", withExtension: "usdz"))
         let template = try await Entity(contentsOf: url)
         func jointNames(in entity: Entity) -> [String]? {

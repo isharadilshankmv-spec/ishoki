@@ -5,6 +5,7 @@ import XCTest
 @MainActor
 final class BearWardrobeTests: XCTestCase {
     func testEveryNumberedOutfitLoadsBothPiecesAndAllThumbnails() async throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "BearOutfit-beanie", withExtension: "usdz") == nil, "Ishoki has no bear outfits: they went with the bear")
         let wardrobe = BearWardrobe.shared
         XCTAssertEqual(BearOutfit.allCases.map(\.rawValue), Array(1...22))
         var pieces: Set<String> = []
@@ -30,6 +31,7 @@ final class BearWardrobeTests: XCTestCase {
     }
 
     func testNewClothesLoadSeparateLeftAndRightSleeveShapes() async throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "BearOutfit-beanie", withExtension: "usdz") == nil, "Ishoki has no bear outfits: they went with the bear")
         func shapeNames(in entity: Entity) -> Set<String> {
             var names = Set<String>()
             if let model = entity as? ModelEntity, let mesh = model.model?.mesh {
@@ -85,6 +87,7 @@ final class BearWardrobeTests: XCTestCase {
     }
 
     func testHeadwearPaletteMatchesItsEditableMaterials() async throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "BearOutfit-beanie", withExtension: "usdz") == nil, "Ishoki has no bear outfits: they went with the bear")
         // These two original meshes per hat are the user-editable fabric or frame and trim.
         let legacy: [Int: (String, String)] = [
             1: ("01_p", "01_t"), 2: ("02_shell", "02_ring"), 3: ("03_p", "03_t"),

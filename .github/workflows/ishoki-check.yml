@@ -295,11 +295,28 @@ jobs:
         run: |
           set +e
           set -uo pipefail
-          xcodebuild test -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Debug \
+          # Signed ad hoc, as scripts/app-tests.sh does: an unsigned app has no Keychain on the simulator
+          # (errSecMissingEntitlement, -34018), and much of the app keeps its keys there.
+          SIGN="CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
+          xcodebuild build-for-testing -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/sim \
-            -only-testing:PokiTests CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -only-testing:PokiTests $SIGN ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             POKI_SOLVER_FLAGS="$SOLVER" \
-            -IDEBuildingContinueBuildingAfterErrors=YES > build/tests.log 2>&1
+            -IDEBuildingContinueBuildingAfterErrors=YES > build/tests-build.log 2>&1
+          if [ $? != 0 ]; then
+            grep -E "error:|\*\* " build/tests-build.log | sort -u | head -150
+            tail -40 build/tests-build.log
+            exit 1
+          fi
+          # Installed first, with location allowed: the setup tests check a phone with every step done.
+          APP=build/sim/Build/Products/Debug-iphonesimulator/Poki.app
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" grant location-always "$BUNDLE" || true
+          xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+          xcodebuild test-without-building -project native/ios-app/PokiExternal.xcodeproj -scheme Poki -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/sim \
+            -only-testing:PokiTests > build/tests.log 2>&1
           status=$?
           echo "passed: $(grep -c -E "^Test Case .* passed" build/tests.log)   failed: $(grep -c -E "^Test Case .* failed" build/tests.log)"
           grep -E "^Test Case .* failed|error: -\[|: error:|Executed [0-9]+ tests|TEST (SUCCEEDED|FAILED)|\*\* " build/tests.log | sort -u | head -400

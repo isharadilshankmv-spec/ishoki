@@ -197,7 +197,6 @@ final class InterfaceSizeTests: XCTestCase {
             AppInterfaceSize.updateNavigationFonts(in: window)
             window.isHidden = true
         }
-        let allo = try XCTUnwrap(UIFont(name: "AlloRounded-SemiBold", size: 17))
         for language in ["en", "zh-Hans"] {
             AppLocalization.shared.preference = language
             var sizes: [CGFloat] = []
@@ -206,10 +205,9 @@ final class InterfaceSizeTests: XCTestCase {
                 AppInterfaceSize.updateNavigationFonts(in: window)
                 let font = try XCTUnwrap(navigation.navigationBar.titleTextAttributes?[.font] as? UIFont)
                 let traits = UITraitCollection(preferredContentSizeCategory: category)
-                // Allo Rounded in every language (Chinese falls back from it); custom-font sizes
-                // need not equal the system font's, and its two smallest headline sizes can be
-                // equal. The expected traits come from the test case.
-                let expected = UIFontMetrics(forTextStyle: .headline).scaledFont(for: allo, compatibleWith: traits)
+                // Ishoki's own font where it has one (Prominent), else the system headline, as the
+                // app picks it; its two smallest sizes can be equal. The traits come from the case.
+                let expected = Prominent.uiFont(.headline, .semibold, compatibleWith: traits) ?? UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
                 XCTAssertEqual(font.fontName, expected.fontName, "\(language), \(category.rawValue)")
                 XCTAssertEqual(font.pointSize, expected.pointSize, accuracy: 0.1, "\(language), \(category.rawValue)")
                 if let previous = sizes.last { XCTAssertGreaterThanOrEqual(font.pointSize, previous) }

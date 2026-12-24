@@ -817,9 +817,11 @@ final class MailTestTests: XCTestCase {
     }
 
     func testEachActionHasItsOwnTime() async {
-        let (core, wda, _) = makeCore { $0.actionCap = 0.6; $0.toolDeadline = 6; $0.readTimeout = 1 }
+        // Each action takes 0.5 s and may take 1.2 s: three of them (1.5 s) only fit if each has its
+        // own time. The 0.7 s to spare keeps a slow shared cloud Mac from failing it.
+        let (core, wda, _) = makeCore { $0.actionCap = 1.2; $0.toolDeadline = 8; $0.readTimeout = 1 }
         for key in ["POST /wda/pressButton", "POST /wda/tap", "POST /wda/dragfromtoforduration"] {
-            wda.set(key) { _ in try await Task.sleep(nanoseconds: 400_000_000); return (200, ["value": .null]) }
+            wda.set(key) { _ in try await Task.sleep(nanoseconds: 500_000_000); return (200, ["value": .null]) }
         }
         _ = await core.call("look", [:])
         let result = await core.call("do", ["actions": [["button": "home"], ["tap": [100, 300]], ["drag": ["from": 1, "to": 2]]]])
