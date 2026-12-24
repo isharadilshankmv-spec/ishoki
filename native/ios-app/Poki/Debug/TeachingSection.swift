@@ -134,7 +134,7 @@ final class TeachingSession {
                         guard window.isLong else { abandoned = true; break }
                         await reader.pause()
                         paused = true
-                        try? await Task.sleep(until: min(end, .now.advanced(by: .seconds(15))), clock: .continuous)
+                        try? await Task.sleep(until: min(end, ContinuousClock.now.advanced(by: .seconds(15))), clock: .continuous)
                         continue
                     }
                     let result = await reader.pollWhileUnlocked(unlocked: {
@@ -157,7 +157,7 @@ final class TeachingSession {
                     }
                     paused = result == .waiting || result == .leftTarget
                     guard result == .waiting || result == .sampled || (window.isLong && result == .leftTarget) else { break }
-                    try? await Task.sleep(until: min(end, .now.advanced(by: .milliseconds(window.interval))), clock: .continuous)
+                    try? await Task.sleep(until: min(end, ContinuousClock.now.advanced(by: .milliseconds(window.interval))), clock: .continuous)
                 }
             } else { unavailable = true }
             var result = await reader.finish()
