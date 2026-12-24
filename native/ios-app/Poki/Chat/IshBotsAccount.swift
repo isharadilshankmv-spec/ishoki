@@ -20,8 +20,9 @@ enum IshBotsAccount {
     static let headerName = "X-Device-Access-Key"
     static let modelsPath = "/ishoki/v1"
     static let providerName = "Ish Bots"
-    /// The chat's model after signing in, the first one Ish Bots offers.
-    static let preferredModels = ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-haiku-5-5"]
+    /// The chat's model after signing in, the first one Ish Bots offers. "ish-auto/auto" is Ish Bots'
+    /// Auto: the server picks the model for each request (cost, speed and quality), as for the bots.
+    static let preferredModels = ["ish-auto/auto", "anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-haiku-5-5"]
     private static let storeKey = "ishbots.account"
     private static let deviceKeyAccount = "ishbots.device-key"
 

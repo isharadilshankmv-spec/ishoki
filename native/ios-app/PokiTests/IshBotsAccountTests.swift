@@ -45,6 +45,7 @@ final class IshBotsAccountTests: XCTestCase {
     func testModelIDsAreReadFromTheList() {
         let body = Data(#"{"object":"list","data":[{"id":"anthropic/claude-sonnet-5-5"},{"id":""},{"name":"x"},{"id":"opencode-go/kimi-k3"}]}"#.utf8)
         XCTAssertEqual(IshBotsAccount.modelIDs(body), ["anthropic/claude-sonnet-5-5", "opencode-go/kimi-k3"])
+        XCTAssertEqual(IshBotsAccount.preferredModels.first, "ish-auto/auto")
         XCTAssertEqual(IshBotsAccount.modelIDs(Data("<html>".utf8)), [])
     }
 
