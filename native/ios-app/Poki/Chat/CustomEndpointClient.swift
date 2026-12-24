@@ -169,7 +169,9 @@ final class CustomEndpointClient: ProviderHTTPClient, @unchecked Sendable {
     /// Strips OpenAI-only metadata for each non-official destination, including backups.
     /// Chat Completions gateways may reject `store` even when they accept the rest of the
     /// OpenAI format. Responses keeps its separate storage contract.
-    static func scopedForDestination(_ request: URLRequest) -> URLRequest {
+    static func scopedForDestination(_ original: URLRequest) -> URLRequest {
+        // The Ish Bots server's device key goes on requests to that server, and to no other address.
+        let request = IshBotsAccount.signed(original)
         guard !acceptsSessionCache(url: request.url) else { return request }
         var updated = request
         if let fields = updated.allHTTPHeaderFields {

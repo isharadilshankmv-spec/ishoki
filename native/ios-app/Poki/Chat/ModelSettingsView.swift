@@ -412,10 +412,26 @@ struct AddAccount: View {
     @State private var signingIn = false
     @State private var addingCustom = false
     @State private var addedCustom = false
+    @State private var addingIshBots = false
 
     var body: some View {
         NavigationStack {
             List {
+                // Ish Bots first: the owner's own bots server, with every model the bots run.
+                Section {
+                    Button { addingIshBots = true } label: {
+                        HStack(spacing: 12) {
+                            ProviderTile(provider: .custom)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: IshBotsAccount.providerName).foregroundStyle(Color(.label))
+                                Text("Every model your bots use, on their own accounts").font(.allo(.footnote)).foregroundStyle(Color(.secondaryLabel))
+                            }
+                            Spacer()
+                            if IshBotsAccount.signedIn { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }
+                    }
+                    .accessibilityIdentifier("models.provider.ishbots")
+                }
                 Section {
                     ForEach(ModelProvider.allCases) { provider in
                         Button {
@@ -447,6 +463,7 @@ struct AddAccount: View {
             .sheet(item: $editing, onDismiss: { if editing == nil { dismiss() } }) { provider in KeyEntry(provider: provider).outsideStartFlow() }
             .sheet(isPresented: $signingIn, onDismiss: { if ChatGPTAccount.signedIn { dismiss() } }) { ChatGPTSignIn().outsideStartFlow() }
             .sheet(isPresented: $addingCustom, onDismiss: { if addedCustom { dismiss() } }) { CustomProviderEditor(id: nil) { addedCustom = true }.outsideStartFlow() }
+            .sheet(isPresented: $addingIshBots, onDismiss: { if IshBotsAccount.signedIn { dismiss() } }) { IshBotsSignIn().outsideStartFlow() }
         }
     }
 

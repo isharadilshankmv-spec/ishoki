@@ -24,12 +24,18 @@ struct CustomProviderDetail: View {
 
     var body: some View {
         Form {
+            if let account = IshBotsAccount.saved(), account.provider == id {
+                IshBotsAccountSection(account: account)
+            }
             if let provider = CustomProviders.provider(id) {
+                // Ish Bots' address and key come from its sign-in (the section above), not typed here.
+                if !IshBotsAccount.isIshBots(id) {
                 Section {
                     LabeledContent("Type", value: ModelProvider.custom.name)
                     LabeledContent("Connection", value: ModelAccounts.method(.custom))
                     LabeledContent("Key", value: CustomProviders.key(id) == nil ? AppLocalization.text(LocalizedStringResource("None")) : AppLocalization.text(LocalizedStringResource("Saved")))
                     Button("Edit Address and Key") { editing = true }
+                }
                 }
 
                 Section {
@@ -66,6 +72,7 @@ struct CustomProviderDetail: View {
                     Text("Voice needs the Realtime API at the first address.").settingsFooter()
                 }
 
+                if !IshBotsAccount.isIshBots(id) {
                 Section {
                     Button("Delete Provider", role: .destructive) {
                         if let pick = QuickFixes.accountPick, pick.provider == .custom, CustomProviders.parse(pick.model)?.provider == id {
@@ -78,6 +85,7 @@ struct CustomProviderDetail: View {
                         }
                         dismiss()
                     }
+                }
                 }
             }
         }

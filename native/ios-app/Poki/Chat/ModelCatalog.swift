@@ -512,6 +512,7 @@ enum ModelCatalog {
         request.timeoutInterval = 15
         let key = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        for (name, value) in IshBotsAccount.headers(for: request.url) { request.setValue(value, forHTTPHeaderField: name) }
         return request
     }
 
