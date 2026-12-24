@@ -7,7 +7,7 @@ final class IshBotsAccountTests: XCTestCase {
         XCTAssertEqual(IshBotsAccount.server(from: " bots.example.ts.net:10000/ "), "https://bots.example.ts.net:10000")
         XCTAssertEqual(IshBotsAccount.server(from: "https://Bots.Example.ts.net:10000/api?x=1"), "https://bots.example.ts.net:10000")
         XCTAssertEqual(IshBotsAccount.server(from: "https://bots.example.com"), "https://bots.example.com:443")
-        XCTAssertEqual(IshBotsAccount.server(from: "http://192.168.1.9:3100"), "http://192.168.1.9:3100")
+        XCTAssertEqual(IshBotsAccount.server(from: "http://192.0.2.9:3100"), "http://192.0.2.9:3100")
         XCTAssertNil(IshBotsAccount.server(from: ""))
         XCTAssertNil(IshBotsAccount.server(from: "ftp://bots.example.com"))
         XCTAssertNil(IshBotsAccount.server(from: "https://someone:secret@bots.example.com"))

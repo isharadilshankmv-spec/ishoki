@@ -29,8 +29,8 @@ enum IshBotsAccount {
 
     /// The account, while its provider is still there.
     static func saved(storage: PokiStorage = .live) -> Saved? {
-        guard let record = record(storage: storage), CustomProviders.provider(record.provider, storage: storage) != nil else { return nil }
-        return record
+        guard let found = record(storage: storage), CustomProviders.provider(found.provider, storage: storage) != nil else { return nil }
+        return found
     }
 
     static var signedIn: Bool { saved() != nil }
@@ -72,8 +72,8 @@ enum IshBotsAccount {
         let header: Header? = cacheLock.withLock {
             if !cacheFilled {
                 cacheFilled = true
-                if let record = record(storage: .live), let key = deviceKey(storage: .live) {
-                    cached = Header(origin: record.server, key: key)
+                if let found = record(storage: .live), let key = deviceKey(storage: .live) {
+                    cached = Header(origin: found.server, key: key)
                 } else {
                     cached = nil
                 }
