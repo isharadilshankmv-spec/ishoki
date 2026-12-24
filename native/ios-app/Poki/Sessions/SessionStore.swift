@@ -1264,7 +1264,7 @@ enum AgentName {
         if name.contains("chatgpt") || name.contains("openai") { return "ChatGPT" }
         if name.contains("cursor") { return "Cursor" }
         if name.contains("gemini") { return "Gemini" }
-        if name.contains("poki") { return "Poki Agent" }
+        if name.contains("poki") || name.contains("ishoki") { return "Ishoki Agent" }
         let words = raw.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ").split(separator: " ")
         return words.isEmpty ? AppLocalization.text(LocalizedStringResource("An agent")) : words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }

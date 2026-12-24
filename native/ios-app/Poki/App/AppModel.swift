@@ -738,6 +738,10 @@ final class AppModel {
     /// the tasks they start themselves never depend on it.
     private func unlockForLocalTask(timeout: Double, forFastVoice: Bool = false, forAgent: Bool = false) async -> AutoUnlockOutcome {
         guard supportsAutoUnlock else { return .skipped }
+        guard ScreenControl.allowed else {
+            log.add("auto-unlock", "lock detected: Screen Control is off, so no task unlocks the iPhone")
+            return .skipped
+        }
         let handedOver = !forFastVoice && ChatModel.delegatedBusy != nil
         if forAgent || handedOver, !autoUnlock.forAgents {
             log.add("auto-unlock", "lock detected: Unlock for Agents is off, so an agent's task does not unlock the iPhone")
@@ -3047,6 +3051,9 @@ final class AppModel {
         guard !PhoneOperationCancellation.stopped else { return PokiCore.ToolAnswer(text: "Task stopped. Nothing was sent.", jpeg: nil, isError: true) }
         if PhoneCapabilities.isBasicTool(name) { return await core.callTool(name, arguments: arguments, localSession: localSession, conversation: conversation) }
         if name == "get_screenshot" { return await core.callTool(name, arguments: arguments, localTask: localTask) }
+        if !ScreenControl.allowed, ScreenControl.refusedSteps.contains(name) {
+            return PokiCore.ToolAnswer(text: ScreenControl.refusal, jpeg: nil, isError: true)
+        }
         if probeDriven { return await core.callTool(name, arguments: arguments, localSession: localSession, expectedApps: expectedApps, localTask: localTask, offeredMemoryIDs: offeredMemoryIDs, onActionSucceeded: onActionSucceeded) }
         if computerPrepared, !capabilities.canAttemptAutomation {
             return PokiCore.ToolAnswer(text: "not_sent: \(Self.preparationNeeded)", jpeg: nil, isError: true)

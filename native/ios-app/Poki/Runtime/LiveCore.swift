@@ -173,6 +173,8 @@ final class AppCoreHost: CoreHost, @unchecked Sendable {
     private var automationEpoch = PhoneOperationCancellation()
 
     var automationCancellation: PhoneOperationCancellation? { lock.withLock { automationEpoch } }
+    /// Screen Control off: PokiCore refuses look and do from every caller.
+    var screenControlAllowed: Bool { ScreenControl.allowed }
     func invalidateAutomation() {
         lock.withLock {
             automationEpoch.cancel()

@@ -177,7 +177,7 @@ final class WebControl {
                 if saved.pin != nil, (error as? URLError)?.code == .cancelled {
                     state = .problem("The relay’s certificate is not the one you checked. Sign out, then sign in again and compare the code.")
                 } else {
-                    state = .problem("Can’t reach the relay. At home, check that Tailscale is off and this iPhone is on the same Wi-Fi as the Mac.")
+                    state = .problem("Can’t reach the relay. Check that the Mac is on, and that this iPhone reaches it over Tailscale or the same Wi-Fi.")
                 }
                 try? await Task.sleep(for: .seconds(10))
             }

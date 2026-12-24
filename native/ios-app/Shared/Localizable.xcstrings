@@ -984,7 +984,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Poki Setup on your computer to mount the developer disk image. You can still chat without it."
+            "value": "Ishoki needs the developer disk image to use the screen. Plug this iPhone into the iMac (or join its Wi-Fi) so Poki Setup can mount it. It comes off whenever the iPhone restarts. Chat and your Ish Bots bots work without it."
           }
         },
         "zh-Hans": {

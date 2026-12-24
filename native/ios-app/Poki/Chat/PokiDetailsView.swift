@@ -26,6 +26,8 @@ struct PokiDetailsView: View {
     @ObservedObject private var lock = HistoryLock.shared
     /// Bumped when the chosen model changes, so the Models row's value redraws (ModelKeys is not observable).
     @State private var modelVersion = 0
+    /// Screen Control (ScreenControl): on, a task may read and touch the screen.
+    @AppStorage(ScreenControl.key) private var screenControl = true
 
     private var isSample: Bool { UserDefaults.standard.bool(forKey: "pokiDetailsSample") }
     private static let lastRow = "details.lastRow"
@@ -109,6 +111,21 @@ struct PokiDetailsView: View {
 
                 // What Poki may do and read, and who else may use it.
                 Section {
+                    // Screen Control (the owner, Dec 24 2026: "an option to turn the screen control off but it
+                    // still goes and get things done"). Off: nothing reads or touches the screen; tasks go to
+                    // Ishoki's own browser and the Ish Bots bots instead.
+                    Toggle(isOn: $screenControl) {
+                        SettingsLabel {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Screen Control")
+                                Text(screenControl ? "Ishoki may see and use this iPhone's screen for a task." : "Ishoki leaves the screen alone. Tasks go to its own browser and your Ish Bots bots.")
+                                    .settingsFooter()
+                            }
+                        } icon: {
+                            Image(systemName: screenControl ? "hand.tap" : "hand.raised.slash")
+                        }
+                    }
+                    .accessibilityIdentifier("security.screenControl")
                     // Approvals, Screen History, the Activity Log and Face ID & Passcode, a page each, right
                     // here rather than under a Security row (the owner, Nov 21 2026). A row that leads
                     // behind the lock asks the system prompt before it opens its page.
@@ -311,7 +328,12 @@ struct PokiDetailsView: View {
     /// Setup first, then whether Poki is on.
     private var connectionValue: String {
         if isSample { return AppLocalization.text(LocalizedStringResource("On")) }
-        if model.computerPrepared { return AppLocalization.text(LocalizedStringResource("Computer Preparation")) }
+        // The developer disk image comes off at every restart: the row says whether it is there (the owner,
+        // Dec 24 2026: "it says the phone controller never started").
+        if model.computerPrepared {
+            if !ScreenControl.allowed { return AppLocalization.text(LocalizedStringResource("Screen Control Off")) }
+            return model.imageMounted() ? AppLocalization.text(LocalizedStringResource("Ready")) : AppLocalization.text(LocalizedStringResource("Mount Disk Image"))
+        }
         if !model.setupReadyForUse {
             return AppLocalization.text(LocalizedStringResource("Finish Setup"))
         }

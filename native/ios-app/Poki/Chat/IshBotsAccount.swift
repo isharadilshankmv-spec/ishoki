@@ -254,7 +254,54 @@ enum IshBotsAccount {
         ModelKeys.setSelectedProvider(.custom, in: storage)
         ModelKeys.setSelectedModel(CustomProviders.choiceID(stored.id, stored.model), in: storage)
         ModelKeys.saved += 1
+
+        // 5. The Ish Bots connector, on the same server, session and device key.
+        if storage.defaults === UserDefaults.standard { setUpConnector(server: server, token: token, deviceKey: key) }
         return ids.count
+    }
+
+    // MARK: The Ish Bots connector
+
+    /// The connector the chat hands tasks to the owner's bots with (the owner, Dec 24 2026: "turn the
+    /// screen control off but it still goes and get things done"): `<server>/ishoki/v1/mcp` on the same
+    /// server, with the same session and device key. Its tools are list_bots, ask_bot and check_bot; a
+    /// bot does the task on its own computer and accounts, not on this iPhone's screen. Offered in every
+    /// chat, and asks nothing first: the bots keep their own approvals (payments, messages) in Ish Bots.
+    static let connectorID = "custom-ishbots"
+
+    @MainActor
+    static func setUpConnector(server: String, token: String, deviceKey: String?) {
+        let store = MCPConnectors.shared
+        let existing = store.connector(connectorID)
+        var connector = existing ?? MCPConnector(id: connectorID, name: providerName, url: "", sign: .token,
+                                                 symbol: "person.2.fill", custom: true)
+        connector.name = providerName
+        connector.url = server + modelsPath + "/mcp"
+        connector.sign = .token
+        connector.headerNames = deviceKey == nil ? nil : [headerName]
+        connector.about = AppLocalization.text("Hand tasks to your Ish Bots bots. They work on their own computers and accounts, not on this iPhone's screen.")
+        if let deviceKey { MCPCredentials.save(header: deviceKey, named: headerName, for: connectorID) }
+        if existing == nil { store.addCustom(connector) } else { store.update(connector) }
+        let account: MCPConnectorAccount
+        if let first = store.accounts(of: connector).first {
+            account = first
+        } else {
+            account = MCPConnectorAccount(id: UUID(), connector: connectorID, label: "", asks: .never)
+            store.add(account)
+        }
+        MCPCredentials.save(token: token, for: account.id)
+        Task {
+            await MCPSessions.shared.close(account.id)
+            await MCPSessions.shared.refresh(account, connector: connector)
+        }
+    }
+
+    /// A sign-in made before the connector came (build 3104) gets it once, at launch.
+    @MainActor
+    static func ensureConnector() {
+        guard let account = saved(), MCPConnectors.shared.connector(connectorID) == nil,
+              let token = CustomProviders.key(account.provider, storage: .live) else { return }
+        setUpConnector(server: account.server, token: token, deviceKey: deviceKey(storage: .live))
     }
 
     /// Forgets the account and its models on this iPhone, and ends the session on the server too
@@ -287,6 +334,9 @@ enum IshBotsAccount {
         Keychain.delete(deviceKeyAccount, storage: storage)
         storage.defaults.removeObject(forKey: storeKey)
         forgetCache()
+        if storage.defaults === UserDefaults.standard, let connector = MCPConnectors.shared.connector(connectorID) {
+            MCPConnectors.shared.remove(connector)
+        }
         ModelKeys.saved += 1
     }
 

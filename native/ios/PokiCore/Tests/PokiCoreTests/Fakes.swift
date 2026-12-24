@@ -140,6 +140,9 @@ struct Node {
 
 final class FakeHost: CoreHost, @unchecked Sendable {
     let state = LockedBox<RunnerState>(.running)
+    /// The owner's Screen Control switch.
+    let screenControl = LockedBox(true)
+    var screenControlAllowed: Bool { screenControl.value }
     let restarts = LockedBox(0)
     let readRunnerState = LockedBox<(@Sendable () -> RunnerState)?>(nil)
     let texts = LockedBox<[RecognizedText]?>(nil)

@@ -119,7 +119,10 @@ struct VoiceView: View {
             let id = ModelCatalog.voiceModelID(for: account, storage: app.storage)
             return ModelCatalog.voiceChoices(for: account, storage: app.storage).first { $0.id == id }?.name ?? id
         }
-        return voice.bridge == nil ? nil : AppLocalization.text("Voice bridge")
+        if voice.bridge != nil { return AppLocalization.text("Voice bridge") }
+        // No voice account: Standard Voice still talks by dictation (the chat's model answers and the
+        // iPhone's own voice reads it aloud), so the row says that rather than Missing Model.
+        return VoiceDirect.canDictate(in: app.storage) ? AppLocalization.text("On-Device Dictation") : nil
     }
 
     private var speakerRoute: LiveVoiceRoute? {

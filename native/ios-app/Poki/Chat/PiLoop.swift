@@ -781,7 +781,9 @@ final class PiLoop {
 
     /// The leading system message holds the instructions and declares the tools. pi keeps it when a loop
     /// carries messages over, so each task puts its own text in it and leaves the tools as they are.
-    private func use(_ instructions: String) {
+    private func use(_ given: String) {
+        // A task loop (one with phone tools) is told when Screen Control is off; planners and namers are not.
+        let instructions = offersPhoneSteps ? ScreenControl.noted(given) : given
         var messages = agent.messages
         if case .system(var system)? = messages.first {
             system.content = .text(instructions)
@@ -790,6 +792,14 @@ final class PiLoop {
             messages.insert(.system(system), at: 0)
         }
         agent.messages = messages
+    }
+
+    /// The loop runs phone tasks (it holds look and do), not a planner's or a namer's one-off request.
+    private var offersPhoneSteps: Bool {
+        toolVariants.contains { variant in
+            if case .standard(let tool, _) = variant { return ScreenControl.refusedSteps.contains(tool.name) }
+            return false
+        }
     }
 
     /// The last request boundary: credentials may refresh after prepareRequest, so a switch turned off
@@ -819,6 +829,7 @@ final class PiLoop {
             if tool.name == "count_messages", !includeCountedScroll { return nil }
             if tool.name == Harness.countedScrollReplyTool, !(includeCountedScroll && includeCountedScrollReply) { return nil }
             if tool.name == Harness.askUser.name, !includeAskUser { return nil }
+            if !ScreenControl.keeps(tool.name) { return nil }
             return tool
         }
     }

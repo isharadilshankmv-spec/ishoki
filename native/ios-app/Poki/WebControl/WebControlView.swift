@@ -3,6 +3,7 @@ import UIKit
 
 /// Settings › Web Control: sign this iPhone in to the owner's relay account, or out again.
 struct WebControlView: View {
+    @Environment(AppModel.self) private var model
     @State private var control = WebControl.shared
     @State private var url = ""
     @State private var username = ""
@@ -26,6 +27,19 @@ struct WebControlView: View {
                     LabeledContent("Status", value: statusText)
                 } footer: {
                     Text("Tasks sent to this iPhone from the relay’s web page run with the model chosen in Ishoki’s settings. While you are signed in here, Ishoki keeps running in the background to pick them up, also with the iPhone locked. Don’t swipe Ishoki away in the app switcher.")
+                }
+                // A Web Control task unlocks a locked iPhone only with Unlock for Agents on (AppModel's
+                // unlockForLocalTask); the setting is a page away, so it is linked here.
+                if model.supportsAutoUnlock {
+                    Section {
+                        NavigationLink {
+                            AutoUnlockSettingsView().settingsPage()
+                        } label: {
+                            LabeledContent("Unlock for Agents", value: model.autoUnlock.forAgents ? AppLocalization.text("On") : AppLocalization.text("Off"))
+                        }
+                    } footer: {
+                        Text("Web Control tasks unlock a locked iPhone only when Unlock for Agents is on.")
+                    }
                 }
                 if let last = control.lastResult {
                     Section("Last Result") { Text(last).font(.footnote) }
@@ -57,7 +71,7 @@ struct WebControlView: View {
                 }
             } else {
                 Section {
-                    TextField("https://Your-Mac.local:8788", text: $url)
+                    TextField("https://your-mac.your-tailnet.ts.net:8788", text: $url)
                         .keyboardType(.URL).textContentType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("Username", text: $username)
                         .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -67,7 +81,7 @@ struct WebControlView: View {
                     Text("Your Account")
                 } footer: {
                     if let error { Text(error).foregroundStyle(.red) } else if case .problem(let why) = control.state { Text(why).foregroundStyle(.red) } else {
-                        Text("Sign in with the account on your Agent Controller relay. At home, use the address shown on its web page under Add an iPhone, with Tailscale off and this iPhone on the same Wi-Fi as the Mac.")
+                        Text("Sign in with the account on your Agent Controller relay. Use the Mac's Tailscale address with port 8788 (it works with Tailscale on, at home or away), or the home address shown on its web page under Add an iPhone.")
                     }
                 }
                 Section {

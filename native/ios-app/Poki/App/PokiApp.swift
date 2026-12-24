@@ -63,6 +63,8 @@ struct PokiApp: App {
         Self.scheduleStartupWork()
         Task.detached(priority: .utility) { await RetiredDailyTasks.removeNotices() }
         let model = AppModel()
+        // An Ish Bots sign-in from before the Ish Bots connector (build 3104) gets the connector once.
+        IshBotsAccount.ensureConnector()
         // Started by iOS in the background (a change of place, a shortcut) with Screen History on:
         // reading starts without waiting for Poki to be opened.
         if !model.computerPrepared { HistoryCapture.shared.monitor(model: model) }

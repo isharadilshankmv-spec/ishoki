@@ -251,6 +251,12 @@ struct Issue: Identifiable {
 
     @MainActor static func current(_ model: AppModel) -> [Issue] {
         var out: [Issue] = []
+        // The developer disk image comes off whenever the iPhone restarts; without it the phone
+        // controller cannot start (the owner, Dec 24 2026). Not while Screen Control is off.
+        if model.computerPrepared, !model.sessionOn, ScreenControl.allowed, !model.imageMounted() {
+            out.append(Issue(id: "image", title: AppLocalization.text(LocalizedStringResource("Developer Disk Image")),
+                             text: AppModel.preparationNeeded, fix: .setup))
+        }
         if model.sessionOn {
             let runner = model.runner
             if model.computerPrepared, runner.code == "ddi_not_mounted" {

@@ -1558,8 +1558,9 @@ final class ChatModel {
                                              includePersonalContext: SensesContext.offered,
                                              includeAskUser: taskAsks,
                                              resultCardMode: taskResultCardMode)
+                .filter { ScreenControl.keeps($0.name) }
             do {
-                turn = try await client.next(instructions: Harness.historyInstructions(instructions, allowed: HistoryCapture.agentQueryAllowed),
+                turn = try await client.next(instructions: ScreenControl.noted(Harness.historyInstructions(instructions, allowed: HistoryCapture.agentQueryAllowed)),
                                              tools: declared)
             } catch {
                 client.forgetUnansweredQuestion()
