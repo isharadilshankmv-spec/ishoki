@@ -58,6 +58,35 @@ struct PokiDetailsView: View {
                         SettingsRow(title: "Memory", symbol: "bookmark", value: "\(isSample ? 10 : RoutineStore.shared.notes.count + RoutineStore.shared.usableSkills.count)")
                     }
                     .accessibilityIdentifier("moreSettings.memory")
+                }
+
+                if !isSample {
+                    let issues = Issue.current(model)
+                    if !issues.isEmpty {
+                        Section {
+                            ForEach(issues) { issue in
+                                DetailsIssueRow(issue: issue, openSetup: { path.append(DetailsRoute.connection) })
+                            }
+                        }
+                        .accessibilityIdentifier("details.issues")
+                    }
+                }
+
+                // What Poki works with.
+                Section {
+                    NavigationLink(value: DetailsRoute.connection) {
+                        SettingsRow(title: "Setup", symbol: "checklist", value: connectionValue,
+                                    valueIsAction: !isSample && !model.setupReadyForUse)
+                    }
+                    .accessibilityIdentifier("details.hands")
+                    NavigationLink(value: DetailsRoute.model) {
+                        SettingsRow(title: "Models", symbol: "sparkles", value: brainValue, valueIsAction: !hasModel)
+                            .id(modelVersion)
+                    }
+                    .accessibilityIdentifier("details.accountsAndModels")
+                    // Headless Mode and Headless for Ish Bots sit right under Setup and Models: on the first screen
+                    // at the usual text size, and Setup and Models stay in view at the largest
+                    // (SettingsRowLayoutTests, which failed with them above Senses and Memory).
                     // Headless Mode (the owner, Dec 24 2026: "I still don't see the headless turn on off
                     // button"): on, nothing reads or touches the screen; tasks use the iPhone's own data,
                     // Ishoki's own browser and the Ish Bots bots. Screen Control's opposite.
@@ -87,32 +116,6 @@ struct PokiDetailsView: View {
                         }
                     }
                     .accessibilityIdentifier("details.botsHeadless")
-                }
-
-                if !isSample {
-                    let issues = Issue.current(model)
-                    if !issues.isEmpty {
-                        Section {
-                            ForEach(issues) { issue in
-                                DetailsIssueRow(issue: issue, openSetup: { path.append(DetailsRoute.connection) })
-                            }
-                        }
-                        .accessibilityIdentifier("details.issues")
-                    }
-                }
-
-                // What Poki works with.
-                Section {
-                    NavigationLink(value: DetailsRoute.connection) {
-                        SettingsRow(title: "Setup", symbol: "checklist", value: connectionValue,
-                                    valueIsAction: !isSample && !model.setupReadyForUse)
-                    }
-                    .accessibilityIdentifier("details.hands")
-                    NavigationLink(value: DetailsRoute.model) {
-                        SettingsRow(title: "Models", symbol: "sparkles", value: brainValue, valueIsAction: !hasModel)
-                            .id(modelVersion)
-                    }
-                    .accessibilityIdentifier("details.accountsAndModels")
                     // Services the chat's model reaches directly (remote MCP servers), each with its accounts.
                     NavigationLink(value: DetailsRoute.connectors) {
                         SettingsRow(title: "Connectors", symbol: "puzzlepiece.extension", value: connectorsValue)
