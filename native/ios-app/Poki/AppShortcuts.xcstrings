@@ -17,6 +17,8 @@
         }
       }
     },
+    "${applicationName} listen" : {},
+    "${applicationName} stop listening" : {},
     "Give ${applicationName} a task" : {
       "localizations" : {
         "zh-Hans" : {
@@ -65,6 +67,10 @@
         }
       }
     },
+    "Please turn ${applicationName} off" : {},
+    "Please turn ${applicationName} on" : {},
+    "Please turn off ${applicationName}" : {},
+    "Please turn on ${applicationName}" : {},
     "Send a task to ${applicationName}" : {
       "localizations" : {
         "zh-Hans" : {
@@ -81,6 +87,8 @@
         }
       }
     },
+    "Start ${applicationName}" : {},
+    "Start listening with ${applicationName}" : {},
     "Start talking to ${applicationName}" : {
       "localizations" : {
         "zh-Hans" : {
@@ -97,6 +105,7 @@
         }
       }
     },
+    "Stop ${applicationName}" : {},
     "Talk to ${applicationName}" : {
       "localizations" : {
         "zh-Hans" : {
@@ -112,7 +121,13 @@
           }
         }
       }
-    }
+    },
+    "Tell ${applicationName} to stop listening" : {},
+    "Turn ${applicationName} off" : {},
+    "Turn ${applicationName} on" : {},
+    "Turn off ${applicationName}" : {},
+    "Turn on ${applicationName}" : {},
+    "Wake up ${applicationName}" : {}
   },
   "version" : "1.0"
 }

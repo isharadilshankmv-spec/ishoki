@@ -90,11 +90,13 @@ struct PokiShortcuts: AppShortcutsProvider {
                     shortTitle: LocalizedStringResource("Poki Voice", table: "Entry"), systemImageName: "waveform.circle")
         AppShortcut(intent: TurnOnIshokiIntent(),
                     phrases: ["Turn on \(.applicationName)", "Turn \(.applicationName) on", "Start \(.applicationName)",
-                              "Wake up \(.applicationName)", "\(.applicationName) listen", "Start listening with \(.applicationName)"],
+                              "Wake up \(.applicationName)", "\(.applicationName) listen", "Start listening with \(.applicationName)",
+                              "Please turn on \(.applicationName)", "Please turn \(.applicationName) on"],
                     shortTitle: LocalizedStringResource("Turn On Ishoki", table: "Entry"), systemImageName: "ear")
         AppShortcut(intent: TurnOffIshokiIntent(),
                     phrases: ["Turn off \(.applicationName)", "Turn \(.applicationName) off", "Stop \(.applicationName)",
-                              "\(.applicationName) stop listening", "Tell \(.applicationName) to stop listening"],
+                              "\(.applicationName) stop listening", "Tell \(.applicationName) to stop listening",
+                              "Please turn off \(.applicationName)", "Please turn \(.applicationName) off"],
                     shortTitle: LocalizedStringResource("Turn Off Ishoki", table: "Entry"), systemImageName: "ear.trianglebadge.exclamationmark")
         AppShortcut(intent: SendTaskToPokiIntent(),
                     phrases: ["Send a task to \(.applicationName)", "Give \(.applicationName) a task"],
