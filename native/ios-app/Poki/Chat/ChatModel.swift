@@ -1046,11 +1046,17 @@ final class ChatModel {
         // Connectors: the accounts used automatically and those the message mentions with @.
         let mentioned = ConnectorTools.mentioned(in: prepared.message)
         await ConnectorTools.prepare(mentioned)
-        loop.connectorTools = splitSession != nil ? [] : ConnectorTools.tools(mentioned: mentioned) { [weak self] connector, summary, always in
+        let clearStep: ConnectorTools.Clearance = { [weak self] connector, summary, always in
             await self?.app.clearConnectorStep(connector: connector, summary: summary, always: always) ?? false
         }
+        let connectorTools = splitSession != nil ? [] : ConnectorTools.tools(mentioned: mentioned, clear: clearStep)
+        // The iPhone's own Calendar, Reminders, Contacts, Photos and location, without the screen (PhoneTools).
+        let phoneTools = splitSession != nil ? [] : PhoneTools.tools(clear: clearStep)
+        loop.connectorTools = connectorTools + phoneTools
+        let phoneNote: String? = phoneTools.isEmpty ? nil : PhoneTools.instructions
         let instructions = [context.text, restoredContext, prepared.continuation,
-                            Harness.connectorInstructions(loop.connectorTools.isEmpty ? [] : MCPConnectors.shared.connected.map(\.name))].compactMap { $0 }.joined(separator: "\n\n")
+                            Harness.connectorInstructions(connectorTools.isEmpty ? [] : MCPConnectors.shared.connected.map(\.name)),
+                            phoneNote].compactMap { $0 }.joined(separator: "\n\n")
         return await loop.run(prepared.message.isEmpty ? Self.picturesOnly : prepared.message,
                                      images: prepared.images, instructions: instructions, maxTurns: Self.maxTurns,
                                      includeMemoryAttribution: includeMemoryAttribution,

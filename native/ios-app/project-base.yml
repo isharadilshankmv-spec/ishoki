@@ -99,15 +99,20 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: ["$(POKI_BUNDLE_ID).refresh"]
         # Documents/AgentBackup holds the agent's memory backup, which Poki Setup copies off and puts back.
         UIFileSharingEnabled: true
-        NSLocationWhenInUseUsageDescription: Ishoki keeps running in the background while it is on, so agents can reach this iPhone. Ishoki does not record or send your location.
-        NSLocationAlwaysAndWhenInUseUsageDescription: Ishoki keeps running in the background while it is on, so agents can reach this iPhone. Ishoki does not record or send your location.
+        NSLocationWhenInUseUsageDescription: Ishoki keeps running in the background while it is on, so agents can reach this iPhone. Ishoki never records your location; it says where the iPhone is only when you or your agents ask.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Ishoki keeps running in the background while it is on, so agents can reach this iPhone. Ishoki never records your location; it says where the iPhone is only when you or your agents ask.
         CFBundleURLTypes:
           - CFBundleURLName: nz.zheha.poki
             CFBundleURLSchemes: [poki]
         NSLocalNetworkUsageDescription: Ishoki uses your local network to connect to your Mac and trusted agents.
         NSFaceIDUsageDescription: Ishoki uses Face ID to unlock Screen History, so only you can open it.
         NSPhotoLibraryAddUsageDescription: Ishoki adds pictures you fetch from your paired Mac to Photos so you can attach them to a message.
-        NSPhotoLibraryUsageDescription: Ishoki shows your recent photos when you add to a message, so you can send one with a tap.
+        NSPhotoLibraryUsageDescription: Ishoki shows your recent photos when you add to a message, and finds photos for you when you ask, without opening Photos.
+        NSCalendarsFullAccessUsageDescription: Ishoki reads and adds events in your Calendar when you ask, without opening Calendar or touching the screen.
+        NSCalendarsUsageDescription: Ishoki reads and adds events in your Calendar when you ask, without opening Calendar or touching the screen.
+        NSRemindersFullAccessUsageDescription: Ishoki reads, adds and completes your reminders when you ask, without opening Reminders or touching the screen.
+        NSRemindersUsageDescription: Ishoki reads, adds and completes your reminders when you ask, without opening Reminders or touching the screen.
+        NSContactsUsageDescription: Ishoki looks up people in your Contacts when you ask, without opening Contacts or touching the screen.
         NSCameraUsageDescription: Ishoki uses the camera to take photos for messages and scan QR codes to connect your Mac.
         NSMicrophoneUsageDescription: Ishoki listens while you talk to it in Voice, and sends that audio to OpenAI to understand what you ask.
         NSSpeechRecognitionUsageDescription: Ishoki uses speech recognition for dictation, to transcribe app audio on this iPhone, and to turn your recording into a text task if live voice can’t connect.

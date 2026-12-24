@@ -126,6 +126,13 @@ struct PokiDetailsView: View {
                         }
                     }
                     .accessibilityIdentifier("security.screenControl")
+                    // The iPhone's own data Ishoki uses without the screen (PhoneTools), and iOS's yes for each.
+                    NavigationLink {
+                        PhoneAccessView().settingsPage()
+                    } label: {
+                        SettingsRow(title: "Phone Access", symbol: "iphone", value: PhoneAccess.summary)
+                    }
+                    .accessibilityIdentifier("security.phoneAccess")
                     // Approvals, Screen History, the Activity Log and Face ID & Passcode, a page each, right
                     // here rather than under a Security row (the owner, Nov 21 2026). A row that leads
                     // behind the lock asks the system prompt before it opens its page.
