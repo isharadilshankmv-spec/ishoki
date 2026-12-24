@@ -1065,7 +1065,7 @@ final class ChatModel {
         spokenTask = false
         let instructions = [context.text, restoredContext, prepared.continuation,
                             Harness.connectorInstructions(connectorTools.isEmpty ? [] : MCPConnectors.shared.connected.map(\.name)),
-                            phoneNote, spokenNote].compactMap { $0 }.joined(separator: "\n\n")
+                            phoneNote, spokenNote, ActNow.instructions, ActNow.now()].compactMap { $0 }.joined(separator: "\n\n")
         return await loop.run(prepared.message.isEmpty ? Self.picturesOnly : prepared.message,
                                      images: prepared.images, instructions: instructions, maxTurns: Self.maxTurns,
                                      includeMemoryAttribution: includeMemoryAttribution,

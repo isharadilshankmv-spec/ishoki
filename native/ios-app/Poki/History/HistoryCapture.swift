@@ -323,10 +323,13 @@ final class HistoryCapture: ObservableObject {
 
     /// Passwords, banking, payments and messages: left out on a fresh install, and offered again on
     /// the Permissions page when removed.
+    /// Never kept: the password apps and Wallet. The owner, Dec 24 2026, asked for the Excluded Apps list
+    /// to go; every other app is kept, these stay out without a setting.
     static let suggested = [
-        "com.apple.Passwords", "com.agilebits.onepassword-ios", "com.apple.Passbook", "com.alipay.iphoneclient",
-        "com.paypal.PPClient", "com.apple.MobileSMS", "com.tencent.xin", "net.whatsapp.WhatsApp", "ph.telegra.Telegraph",
+        "com.apple.Passwords", "com.agilebits.onepassword-ios", "com.apple.Passbook", "com.8bit.bitwarden",
+        "com.lastpass.ilastpass", "com.dashlane.dashlanephonefinal",
     ]
+    private static let listsRemovedKey = "history.excludedAppsRemoved"
 
     init() {
         let defaults = UserDefaults.standard
@@ -337,8 +340,15 @@ final class HistoryCapture: ObservableObject {
             Self.queryLease.setEnabled(legacyEnabled)
         }
         enabled = defaults.bool(forKey: Self.enabledKey)
+        // No Excluded Apps setting any more: once, the lists become Ishoki's own screens and the password
+        // apps and Wallet, and every other app is kept.
+        if !defaults.bool(forKey: Self.listsRemovedKey) {
+            defaults.set(ListMode.exclude.rawValue, forKey: "history.listMode")
+            defaults.set([Bundle.main.bundleIdentifier ?? "nz.zheha.poki"] + Self.suggested, forKey: "history.excluded")
+            defaults.set(true, forKey: Self.listsRemovedKey)
+        }
         listMode = ListMode(rawValue: defaults.string(forKey: "history.listMode") ?? "") ?? .exclude
-        // Poki's own screens and the suggested apps are left out from the start.
+        // Poki's own screens and the password apps are left out from the start.
         excluded = defaults.stringArray(forKey: "history.excluded") ?? [Bundle.main.bundleIdentifier ?? "nz.zheha.poki"] + Self.suggested
         included = defaults.stringArray(forKey: "history.included") ?? []
         retentionDays = max(3, defaults.object(forKey: "history.retentionDays") as? Int ?? 14)

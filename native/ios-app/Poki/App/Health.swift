@@ -253,7 +253,7 @@ struct Issue: Identifiable {
         var out: [Issue] = []
         // The developer disk image comes off whenever the iPhone restarts; without it the phone
         // controller cannot start (the owner, Dec 24 2026). Not while Screen Control is off.
-        if model.computerPrepared, !model.sessionOn, ScreenControl.allowed, !model.imageMounted() {
+        if model.computerPrepared, !model.sessionOn, ScreenControl.ownerAllowed, !model.imageMounted() {
             out.append(Issue(id: "image", title: AppLocalization.text(LocalizedStringResource("Developer Disk Image")),
                              text: AppModel.preparationNeeded, fix: .setup))
         }

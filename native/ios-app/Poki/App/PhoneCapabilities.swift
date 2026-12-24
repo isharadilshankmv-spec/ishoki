@@ -1,4 +1,5 @@
 import Foundation
+import os
 import PokiCore
 
 enum ComputerPreparation {
@@ -13,10 +14,27 @@ enum ComputerPreparation {
 /// then gets things done without it: Ishoki's own browser (the web tools), the connectors (the Ish Bots
 /// connector hands a task to one of the owner's bots, which works on its own computer and accounts),
 /// memory and Screen History.
+///
+/// Settings shows it as Headless Mode, its opposite (the owner, Dec 24 2026: "I still don't see the
+/// headless turn on off button"). Headless for Ish Bots (the owner: "turn on headless only for Ish Bots
+/// ... they ask, it goes and finds it without even letting me know and delivers") makes every task from
+/// the relay (a bot through the ishoki connector, or the Web Control page) headless while it runs.
 enum ScreenControl {
     static let key = "screenControl.enabled"
-    /// On unless the owner turned it off.
-    static var allowed: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static let botsKey = "screenControl.botsHeadless"
+    /// The owner's own switch: on unless turned off (Headless Mode off).
+    static var ownerAllowed: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    /// Headless for Ish Bots: on unless the owner turned it off.
+    static var botsHeadless: Bool { UserDefaults.standard.object(forKey: botsKey) as? Bool ?? true }
+    static func setBotsHeadless(_ on: Bool) { UserDefaults.standard.set(on, forKey: botsKey) }
+    /// Bots' tasks running headless now. While one runs, no step reads or touches the screen and the
+    /// iPhone is not unlocked for a task.
+    private static let headlessTasks = OSAllocatedUnfairLock(initialState: 0)
+    static var botTaskHeadless: Bool { headlessTasks.withLock { $0 > 0 } }
+    static func beginHeadlessTask() { headlessTasks.withLock { $0 += 1 } }
+    static func endHeadlessTask() { headlessTasks.withLock { $0 = max(0, $0 - 1) } }
+    /// A step may read or touch the screen now.
+    static var allowed: Bool { ownerAllowed && !botTaskHeadless }
     static func set(_ on: Bool) { UserDefaults.standard.set(on, forKey: key) }
     /// The tools that read or touch the screen, or only make sense with it: not offered to the model while off.
     static let screenTools: Set<String> = ["look", "do", "open_app", "get_screenshot", "find_app", "count_messages",
@@ -24,11 +42,16 @@ enum ScreenControl {
     /// The steps refused while off, before the automation session is started.
     static let refusedSteps: Set<String> = ["look", "do", "open_app", "count_messages", "wait_for_counted_scroll_reply"]
     static func keeps(_ tool: String) -> Bool { allowed || !screenTools.contains(tool) }
-    static let refusal = "not_sent: Screen Control is off on this iPhone (Ishoki › Settings › Screen Control), so Ishoki does not read or touch the screen. Nothing was sent. Do the task another way: the phone tools (calendar_events, reminders_list, contacts_search, phone_location, photos_find and the others reach the iPhone's own data without the screen), the web tools, or ishbots__ask_bot (the Ish Bots connector) to hand it to one of the owner's bots. If none can do it, tell the owner it needs Screen Control on."
+    static let refusal = "not_sent: Ishoki is headless right now (Settings › Headless Mode, or Headless for Ish Bots for a bot's task), so it does not read or touch the screen. Nothing was sent. Do the task another way: the phone tools (calendar_events, reminders_list, contacts_search, phone_location, photos_find and the others reach the iPhone's own data without the screen), the web tools, or ishbots__ask_bot (the Ish Bots connector) to hand it to one of the owner's bots. If none can do it, say plainly that it needs the screen (Headless Mode off)."
     /// Added to a task's instructions while off.
-    static let note = "\n\nScreen Control is off on this iPhone. The owner turned it off, so you cannot see, open or touch any app on the iPhone's screen, and phone steps are refused. Get the task done another way: the phone tools (calendar_events, calendar_add_event, reminders_list, reminders_add, contacts_search, phone_location, photos_find and the others) for the iPhone's own Calendar, Reminders, Contacts, location and Photos, which they reach without the screen; the web tools (Ishoki's own browser, which is not on the screen) for websites; and the Ish Bots connector (ishbots__list_bots, ishbots__ask_bot, ishbots__check_bot) to hand anything that needs an app or an account to one of the owner's bots, which work on their own computers and accounts. Write the bot's message as the whole task. If neither can do it, say plainly that it needs Screen Control on (Settings › Screen Control)."
-    /// The task's instructions, with the note while off.
-    static func noted(_ instructions: String) -> String { allowed ? instructions : instructions + note }
+    static let note = "\n\nIshoki is headless on this iPhone: the owner turned Headless Mode on, so you cannot see, open or touch any app on the iPhone's screen, and phone steps are refused. Get the task done another way: the phone tools (calendar_events, calendar_add_event, reminders_list, reminders_add, contacts_search, phone_location, photos_find and the others) for the iPhone's own Calendar, Reminders, Contacts, location and Photos, which they reach without the screen; the web tools (Ishoki's own browser, which is not on the screen) for websites; and the Ish Bots connector (ishbots__list_bots, ishbots__ask_bot, ishbots__check_bot) to hand anything that needs an app or an account to one of the owner's bots, which work on their own computers and accounts. Write the bot's message as the whole task. If neither can do it, say plainly that it needs the screen (Settings › Headless Mode off)."
+    /// Added to a bot's task while Headless for Ish Bots is on.
+    static let botNote = "\n\nThis task came from one of the owner's Ish Bots bots (or their Web Control page), and such tasks run headless on this iPhone (Settings › Headless for Ish Bots): you cannot see, open or touch any app on the screen, and phone steps are refused. Find what is asked with the phone tools (calendar_events, reminders_list, contacts_search, phone_location, photos_find and the others reach the iPhone's own Calendar, Reminders, Contacts, location and Photos without the screen), Screen History, memory and the web tools, then answer with exactly what was found, complete enough for the bot to use it. The owner is not watching, so do not ask them anything. If it can only be found on the screen, say so plainly."
+    /// The task's instructions, with the note while headless.
+    static func noted(_ instructions: String) -> String {
+        if !ownerAllowed { return instructions + note }
+        return botTaskHeadless ? instructions + botNote : instructions
+    }
 }
 
 struct PhoneCapabilities {

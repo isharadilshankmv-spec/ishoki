@@ -26,8 +26,10 @@ struct PokiDetailsView: View {
     @ObservedObject private var lock = HistoryLock.shared
     /// Bumped when the chosen model changes, so the Models row's value redraws (ModelKeys is not observable).
     @State private var modelVersion = 0
-    /// Screen Control (ScreenControl): on, a task may read and touch the screen.
+    /// Screen Control (ScreenControl): on, a task may read and touch the screen. Shown as Headless Mode.
     @AppStorage(ScreenControl.key) private var screenControl = true
+    /// Headless for Ish Bots (ScreenControl.botsHeadless).
+    @AppStorage(ScreenControl.botsKey) private var botsHeadless = true
 
     private var isSample: Bool { UserDefaults.standard.bool(forKey: "pokiDetailsSample") }
     private static let lastRow = "details.lastRow"
@@ -56,6 +58,35 @@ struct PokiDetailsView: View {
                         SettingsRow(title: "Memory", symbol: "bookmark", value: "\(isSample ? 10 : RoutineStore.shared.notes.count + RoutineStore.shared.usableSkills.count)")
                     }
                     .accessibilityIdentifier("moreSettings.memory")
+                    // Headless Mode (the owner, Dec 24 2026: "I still don't see the headless turn on off
+                    // button"): on, nothing reads or touches the screen; tasks use the iPhone's own data,
+                    // Ishoki's own browser and the Ish Bots bots. Screen Control's opposite.
+                    Toggle(isOn: Binding(get: { !screenControl }, set: { screenControl = !$0 })) {
+                        SettingsLabel {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Headless Mode")
+                                Text(screenControl ? "Off: Ishoki may see and tap this iPhone's screen for a task." : "On: Ishoki never touches the screen. It uses your iPhone's data, its own browser and your Ish Bots bots.")
+                                    .settingsFooter()
+                            }
+                        } icon: {
+                            Image(systemName: screenControl ? "hand.tap" : "hand.raised.slash")
+                        }
+                    }
+                    .accessibilityIdentifier("details.headless")
+                    // Headless for Ish Bots (the owner: "they ask, it goes and finds it without even letting me
+                    // know"): a bot's task never uses the screen, never unlocks the iPhone and never asks.
+                    Toggle(isOn: $botsHeadless) {
+                        SettingsLabel {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Headless for Ish Bots")
+                                Text(botsHeadless ? "On: your bots' requests are found in the background, without the screen and without asking you." : "Off: your bots' requests may use the screen, as yours do.")
+                                    .settingsFooter()
+                            }
+                        } icon: {
+                            Image(systemName: "person.2.wave.2")
+                        }
+                    }
+                    .accessibilityIdentifier("details.botsHeadless")
                 }
 
                 if !isSample {
@@ -111,21 +142,6 @@ struct PokiDetailsView: View {
 
                 // What Poki may do and read, and who else may use it.
                 Section {
-                    // Screen Control (the owner, Dec 24 2026: "an option to turn the screen control off but it
-                    // still goes and get things done"). Off: nothing reads or touches the screen; tasks go to
-                    // Ishoki's own browser and the Ish Bots bots instead.
-                    Toggle(isOn: $screenControl) {
-                        SettingsLabel {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Screen Control")
-                                Text(screenControl ? "Ishoki may see and use this iPhone's screen for a task." : "Ishoki leaves the screen alone. Tasks go to its own browser and your Ish Bots bots.")
-                                    .settingsFooter()
-                            }
-                        } icon: {
-                            Image(systemName: screenControl ? "hand.tap" : "hand.raised.slash")
-                        }
-                    }
-                    .accessibilityIdentifier("security.screenControl")
                     // The iPhone's own data Ishoki uses without the screen (PhoneTools), and iOS's yes for each.
                     NavigationLink {
                         PhoneAccessView().settingsPage()
@@ -338,7 +354,7 @@ struct PokiDetailsView: View {
         // The developer disk image comes off at every restart: the row says whether it is there (the owner,
         // Dec 24 2026: "it says the phone controller never started").
         if model.computerPrepared {
-            if !ScreenControl.allowed { return AppLocalization.text(LocalizedStringResource("Screen Control Off")) }
+            if !ScreenControl.ownerAllowed { return AppLocalization.text(LocalizedStringResource("Headless")) }
             return model.imageMounted() ? AppLocalization.text(LocalizedStringResource("Ready")) : AppLocalization.text(LocalizedStringResource("Mount Disk Image"))
         }
         if !model.setupReadyForUse {

@@ -692,6 +692,7 @@ final class PiLoop {
         use(instructions)
         let turns = Counter()
         let failure = Box()
+        let lastReply = LastReply()
         let agent = self.agent
         let gate = self.gate
         let unsubscribe = agent.subscribe { event, _ in
@@ -716,6 +717,8 @@ final class PiLoop {
                 }
                 if !texts.isEmpty { timing?.firstOutput(.text, boundary: "message_end") }
                 timing?.record("model_complete", "stop=\(reply.stopReason.rawValue)")
+                lastReply.set(texts.joined(separator: "\n"),
+                              calledTool: reply.content.contains { if case .toolCall = $0 { return true }; return false })
                 if !texts.isEmpty { await MainActor.run { texts.forEach(onText) } }
             default: break
             }
@@ -727,6 +730,23 @@ final class PiLoop {
             }
         } catch {
             failure.set(error.localizedDescription)
+        }
+        // It said it would act but called no tool (ActNow): nothing has happened yet, so it is asked to do
+        // it now, at most ActNow.maxNudges times a task. Task loops only; a planner's answer just ends.
+        var nudges = 0
+        while offersPhoneSteps, nudges < ActNow.maxNudges, !gate.stopped, failure.value == nil,
+              terminalBox.currentSummary == nil, let last = lastReply.value, !last.calledTool,
+              ActNow.onlyPromises(last.text) {
+            nudges += 1
+            lastReply.clear()
+            AppLog.shared.add("chat", "the model said it would act but called no tool; asked it to do it now (\(nudges))")
+            do {
+                try await ChatStepTiming.$current.withValue(timing) {
+                    try await agent.prompt(ActNow.nudge, images: [])
+                }
+            } catch {
+                failure.set(error.localizedDescription)
+            }
         }
         if gate.stopped {
             switch gate.ending {
@@ -941,6 +961,15 @@ private final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
     func increment() -> Int { lock.withLock { n += 1; return n } }
+}
+
+/// The model's last answer in a run: its text and whether it called a tool.
+private final class LastReply: @unchecked Sendable {
+    private let lock = NSLock()
+    private var reply: (text: String, calledTool: Bool)?
+    func set(_ text: String, calledTool: Bool) { lock.withLock { reply = (text, calledTool) } }
+    func clear() { lock.withLock { reply = nil } }
+    var value: (text: String, calledTool: Bool)? { lock.withLock { reply } }
 }
 
 private final class Box: @unchecked Sendable {

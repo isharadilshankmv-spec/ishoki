@@ -39,9 +39,9 @@ final class ScreenControlTests: XCTestCase {
         }
         let noted = ScreenControl.noted("Do the task.")
         XCTAssertTrue(noted.hasPrefix("Do the task."))
-        XCTAssertTrue(noted.contains("Screen Control is off"))
+        XCTAssertTrue(noted.contains("Headless Mode on"))
         XCTAssertTrue(noted.contains("ishbots__ask_bot"))
-        XCTAssertTrue(ScreenControl.refusal.hasPrefix("not_sent: Screen Control is off"))
+        XCTAssertTrue(ScreenControl.refusal.hasPrefix("not_sent: Ishoki is headless"))
     }
 
     func testOffLeavesNoScreenToolInTheChatsDeclaration() {
@@ -56,6 +56,36 @@ final class ScreenControlTests: XCTestCase {
         XCTAssertTrue(all.contains("do"))
     }
 
+    func testABotsHeadlessTaskTurnsTheScreenOffOnlyWhileItRuns() {
+        ScreenControl.set(true)
+        XCTAssertTrue(ScreenControl.allowed)
+        ScreenControl.beginHeadlessTask()
+        XCTAssertFalse(ScreenControl.allowed, "no screen while a bot's task runs headless")
+        XCTAssertTrue(ScreenControl.ownerAllowed, "the owner's own switch is untouched")
+        XCTAssertFalse(ScreenControl.keeps("look"))
+        XCTAssertTrue(ScreenControl.keeps("ishbots__ask_bot"))
+        let noted = ScreenControl.noted("Find it.")
+        XCTAssertTrue(noted.contains("Headless for Ish Bots"))
+        XCTAssertTrue(noted.contains("do not ask them anything"))
+        ScreenControl.beginHeadlessTask()
+        ScreenControl.endHeadlessTask()
+        XCTAssertFalse(ScreenControl.allowed, "a second bot task still runs")
+        ScreenControl.endHeadlessTask()
+        ScreenControl.endHeadlessTask()
+        XCTAssertTrue(ScreenControl.allowed, "never below zero")
+        XCTAssertEqual(ScreenControl.noted("Find it."), "Find it.")
+    }
+
+    func testHeadlessForIshBotsIsOnUnlessTurnedOff() {
+        let defaults = UserDefaults.standard
+        let kept = defaults.object(forKey: ScreenControl.botsKey)
+        defer { if let kept { defaults.set(kept, forKey: ScreenControl.botsKey) } else { defaults.removeObject(forKey: ScreenControl.botsKey) } }
+        defaults.removeObject(forKey: ScreenControl.botsKey)
+        XCTAssertTrue(ScreenControl.botsHeadless)
+        ScreenControl.setBotsHeadless(false)
+        XCTAssertFalse(ScreenControl.botsHeadless)
+    }
+
     func testAPhoneStepIsRefusedBeforeTheSessionStartsWhenOff() async {
         ScreenControl.set(false)
         let model = AppModel(launcher: FakeLauncher(), pairer: FakePairing(), imageMounted: { true }, computerPrepared: true)
@@ -63,7 +93,7 @@ final class ScreenControlTests: XCTestCase {
         for name in ["look", "do", "open_app"] {
             let answer = await model.runTool(name, arguments: name == "do" ? #"{"actions":[]}"# : "{}")
             XCTAssertTrue(answer.isError, name)
-            XCTAssertTrue(answer.text.hasPrefix("not_sent: Screen Control is off"), "\(name): \(answer.text)")
+            XCTAssertTrue(answer.text.hasPrefix("not_sent: Ishoki is headless"), "\(name): \(answer.text)")
             XCTAssertNil(answer.jpeg)
         }
         XCTAssertFalse(model.sessionOn, "Screen Control off never starts automation")
