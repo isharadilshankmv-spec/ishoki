@@ -62,6 +62,15 @@ targets:
       path: Poki/Info.plist
       properties:
         CFBundleDisplayName: $(POKI_DISPLAY_NAME)
+        # Siri hears "Ishoki" in these spellings too ("Hey Siri, turn on Ishoki"); App Shortcuts' app name
+        # token takes them. At most three; the display name itself is not listed.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Ish Oki
+            INAlternativeAppNamePronunciationHint: ish oh key
+          - INAlternativeAppName: Ishokey
+            INAlternativeAppNamePronunciationHint: ish oh key
+          - INAlternativeAppName: Ishoky
+            INAlternativeAppNamePronunciationHint: ish oh kee
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         PokiAppGroup: $(POKI_APP_GROUP)

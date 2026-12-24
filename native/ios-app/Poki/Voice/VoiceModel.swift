@@ -1391,6 +1391,8 @@ final class VoiceModel {
     /// The owner ended the talk by voice ("goodbye", "stop listening", "close the app"): AppModel ends
     /// it as the owner's own Stop does. Ishoki itself stays open.
     var onOwnerEndedTalk: (@MainActor () -> Void)?
+    /// Fast Voice's spoken result, and its own words to drop when the microphone hears them back.
+    @ObservationIgnored private let fastVoiceSpeech = FastVoiceSpeech()
 
     func setBridge(_ text: String) -> Bool {
         guard let bridge = VoiceBridge(text) else { return false }
@@ -1537,7 +1539,12 @@ final class VoiceModel {
             return nil
         }
         appAudio = context
-        if fastVoiceEnabled, appAudio == nil, !rehearsing {
+        // Headless Mode (ScreenControl): Fast Voice only works the screen, so the talk is Standard Voice,
+        // which gets things done without it and answers aloud.
+        if fastVoiceEnabled, !ScreenControl.ownerAllowed, appAudio == nil, !rehearsing {
+            log.add("voice", "Headless Mode is on: Standard Voice instead of Fast Voice")
+        }
+        if fastVoiceEnabled, ScreenControl.ownerAllowed, appAudio == nil, !rehearsing {
             return await startFastVoice(
                 session: number,
                 microphone: microphone,
@@ -2091,6 +2098,7 @@ final class VoiceModel {
         }
         handsFreeEndpoint?.cancel()
         handsFreeLongest?.cancel()
+        fastVoiceSpeech.stop()
         if usesLive, !usesCodexLive, ready, let link {
             ready = false
             keepOpen()
@@ -6368,6 +6376,12 @@ extension VoiceModel {
             startNextFastVoiceTranscription(session: number)
             return
         }
+        // Its own spoken result coming back through the microphone is not a request.
+        if fastVoiceSpeech.isEcho(cleaned) {
+            log.add("voice", "fast voice: dropped its own spoken words")
+            startNextFastVoiceTranscription(session: number)
+            return
+        }
         // "Goodbye", "stop listening", "close the app" on their own: the talk ends, Ishoki stays open.
         if VoiceEndTalk.isEndRequest(cleaned, ishokiAskedQuestion: false) {
             log.add("voice", "fast voice: the owner ended the talk by voice")
@@ -6512,6 +6526,14 @@ extension VoiceModel {
                     self.fastVoiceLiveCaption = reason
                 } else {
                     self.fastVoiceLiveCaption = nil
+                }
+                // It says what came of it (VoiceHandsFree.fastVoiceSpeaks): "Done.", or why not.
+                if VoiceHandsFree.fastVoiceSpeaks(in: self.storage), !self.muted {
+                    if case .failed(let reason) = outcome {
+                        self.fastVoiceSpeech.say(VoiceHandsFree.spokenReason(reason))
+                    } else {
+                        self.fastVoiceSpeech.say(AppLocalization.text(LocalizedStringResource("Done.")))
+                    }
                 }
                 self.fastVoiceStatus = .listening
                 self.phase = .listening

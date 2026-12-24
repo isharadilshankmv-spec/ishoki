@@ -920,7 +920,7 @@ final class Computer: @unchecked Sendable {
         lastPNG = nil
         lastPNGAt = nil
         lastPNGWallAt = nil
-        var lines = ["app: \(reading.foreground?.describe ?? "Poki")   read: \(iso8601UTC()) (\(reading.ms) ms)"]
+        var lines = ["app: \(reading.foreground?.describe ?? "Ishoki")   read: \(iso8601UTC()) (\(reading.ms) ms)"]
         lines += did.map { "did: \($0)" }
         if let error { lines.append("error: \(error)") }
         lines += extra

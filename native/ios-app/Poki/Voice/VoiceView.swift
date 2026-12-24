@@ -12,6 +12,7 @@ struct VoiceView: View {
     @State private var pickingModel: ModelUse?
     @State private var handsFree = VoiceHandsFree.isOn()
     @State private var overMusic = VoiceHandsFree.listensOverMusic()
+    @State private var fastSpeaks = VoiceHandsFree.fastVoiceSpeaks()
     @State private var microphoneMode = VoiceHandsFree.microphoneModeName
 
     private var voice: VoiceModel { app.voice }
@@ -70,6 +71,7 @@ struct VoiceView: View {
             fastVoiceEnabled = FastVoiceSettings.isEnabled(in: app.storage)
             handsFree = VoiceHandsFree.isOn(in: app.storage)
             overMusic = VoiceHandsFree.listensOverMusic(in: app.storage)
+            fastSpeaks = VoiceHandsFree.fastVoiceSpeaks(in: app.storage)
             microphoneMode = VoiceHandsFree.microphoneModeName
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -179,6 +181,11 @@ struct VoiceView: View {
                     .onChange(of: overMusic) { _, on in VoiceHandsFree.setListensOverMusic(on, in: app.storage) }
                     .accessibilityIdentifier("voice.overMusic")
                 VoiceRowDivider()
+                Toggle(isOn: $fastSpeaks) { SettingsLabel("Fast Voice Speaks Results", systemImage: "speaker.wave.2") }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .onChange(of: fastSpeaks) { _, on in VoiceHandsFree.setFastVoiceSpeaks(on, in: app.storage) }
+                    .accessibilityIdentifier("voice.fastVoiceSpeaks")
+                VoiceRowDivider()
                 Button {
                     // iOS's own Mic Mode picker (Control Center): Voice Isolation keeps only the owner's voice.
                     AVCaptureDevice.showSystemUserInterface(.microphoneModes)
@@ -193,7 +200,7 @@ struct VoiceView: View {
                 .buttonStyle(PressedDimStyle())
                 .accessibilityIdentifier("voice.microphoneMode")
             }
-            Text("Hands-free, Ishoki listens by itself: pause and it acts on what you said, then it listens again, until you say goodbye, stop listening or close the app (only the voice stops). Over music, the music keeps playing, dips while you speak, and your voice is picked out of it. For the cleanest result choose Voice Isolation in Microphone Mode while Ishoki is listening. Siri: \u{201C}Turn on Ishoki\u{201D}, \u{201C}Turn off Ishoki\u{201D}.")
+            Text("Hands-free, Ishoki listens by itself: pause and it acts on what you said, then it listens again, until you say goodbye, stop listening or close the app (only the voice stops). Over music, the music keeps playing, dips while you speak, and your voice is picked out of it. For the cleanest result choose Voice Isolation in Microphone Mode while Ishoki is listening. Fast Voice taps the screen and says Done or why not; with Headless Mode on, Ishoki talks with Standard Voice instead. Siri: \u{201C}Turn on Ishoki\u{201D}, \u{201C}Turn off Ishoki\u{201D}.")
                 .font(.allo(.footnote))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)

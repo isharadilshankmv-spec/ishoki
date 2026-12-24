@@ -3058,7 +3058,9 @@ final class AppModel {
         }
         if probeDriven { return await core.callTool(name, arguments: arguments, localSession: localSession, expectedApps: expectedApps, localTask: localTask, offeredMemoryIDs: offeredMemoryIDs, onActionSucceeded: onActionSucceeded) }
         if computerPrepared, !capabilities.canAttemptAutomation {
-            return PokiCore.ToolAnswer(text: "not_sent: \(Self.preparationNeeded)", jpeg: nil, isError: true)
+            // The model is told to finish the task another way first (the owner, Dec 24 2026: "it says
+            // I'm doing this but it's never doing it").
+            return PokiCore.ToolAnswer(text: "not_sent: \(Self.preparationNeeded) Nothing was sent. Do the task another way now: the phone tools (calendar_events, reminders_list, contacts_search, phone_location, photos_find and the others), the web tools, Screen History, or ishbots__ask_bot to hand it to one of the owner's bots. Only if none can do it, tell the owner the screen needs this setup.", jpeg: nil, isError: true)
         }
         if !sessionOn {
             if !sessionStarting { startSession() }

@@ -266,7 +266,7 @@ struct ScreenHistorySettingsView: View {
                     if ComputerPreparation.enabled {
                         Text("Shortcuts can send text or screenshots while your iPhone is unlocked. Matching text goes to your AI provider or agent when they search your history.")
                     } else {
-                        Text("Ishoki saves screen text on this iPhone, except password fields, password apps and Wallet. It pauses while the iPhone is locked. When Poki or an agent searches your history, the matching text goes to your AI provider or that agent.")
+                        Text("Ishoki saves screen text on this iPhone, except password fields, password apps and Wallet. It pauses while the iPhone is locked. When Ishoki or an agent searches your history, the matching text goes to your AI provider or that agent.")
                     }
                 }
                 .settingsFooter()

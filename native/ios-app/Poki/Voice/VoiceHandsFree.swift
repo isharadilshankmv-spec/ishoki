@@ -29,6 +29,29 @@ enum VoiceHandsFree {
         storage.defaults.set(on, forKey: overMusicKey)
     }
 
+    static let fastVoiceSpeaksKey = "voice.fastVoiceSpeaks.enabled"
+
+    /// Fast Voice says what came of each request ("Done.", or why not), on unless turned off (the owner,
+    /// Dec 24 2026: "fast voice ... does things, but it doesn't really talk to me").
+    static func fastVoiceSpeaks(in storage: PokiStorage = .live) -> Bool {
+        storage.defaults.object(forKey: fastVoiceSpeaksKey) as? Bool ?? true
+    }
+
+    static func setFastVoiceSpeaks(_ on: Bool, in storage: PokiStorage = .live) {
+        storage.defaults.set(on, forKey: fastVoiceSpeaksKey)
+    }
+
+    /// What Fast Voice says for a request that could not be done: the first sentence of the reason, short.
+    static func spokenReason(_ reason: String) -> String {
+        let flat = reason.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !flat.isEmpty else { return "I couldn't do that." }
+        var sentence = flat
+        if let end = flat.firstIndex(where: { ".!?。！？".contains($0) }) { sentence = String(flat[...end]) }
+        if sentence.count > 160 { sentence = String(sentence.prefix(157)) + "…" }
+        return sentence
+    }
+
     /// How long the owner may pause before what they said is sent.
     static let endOfRequestPause: Duration = .milliseconds(1600)
     /// One request is sent at the latest after this long, even if words keep coming (music with singing).

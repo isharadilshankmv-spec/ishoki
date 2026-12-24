@@ -89,6 +89,33 @@ final class VoiceHandsFreeTests: XCTestCase {
         XCTAssertLessThan(VoiceHandsFree.endOfRequestPause, .seconds(3))
     }
 
+    func testFastVoiceSpeaksUnlessTurnedOffAndShortensItsReason() {
+        let defaults = UserDefaults.standard
+        let kept = defaults.object(forKey: VoiceHandsFree.fastVoiceSpeaksKey)
+        defer { if let kept { defaults.set(kept, forKey: VoiceHandsFree.fastVoiceSpeaksKey) } else { defaults.removeObject(forKey: VoiceHandsFree.fastVoiceSpeaksKey) } }
+        defaults.removeObject(forKey: VoiceHandsFree.fastVoiceSpeaksKey)
+        XCTAssertTrue(VoiceHandsFree.fastVoiceSpeaks())
+        VoiceHandsFree.setFastVoiceSpeaks(false)
+        XCTAssertFalse(VoiceHandsFree.fastVoiceSpeaks())
+        XCTAssertEqual(VoiceHandsFree.spokenReason("The **Send** button wasn't on screen. I looked twice."), "The Send button wasn't on screen.")
+        XCTAssertEqual(VoiceHandsFree.spokenReason("   "), "I couldn't do that.")
+        XCTAssertLessThanOrEqual(VoiceHandsFree.spokenReason(String(repeating: "word ", count: 80)).count, 160)
+    }
+
+    func testFastVoiceDropsOnlyItsOwnWordsComingBack() {
+        var clock: TimeInterval = 100
+        let speech = FastVoiceSpeech(now: { clock })
+        XCTAssertFalse(speech.isEcho("Done"), "nothing said yet")
+        speech.remember("Done.")
+        XCTAssertTrue(speech.isEcho("done"))
+        XCTAssertTrue(speech.isEcho("Done."))
+        XCTAssertFalse(speech.isEcho("Open Maps"), "a new request is kept")
+        XCTAssertFalse(speech.isEcho("Done, now open Maps"))
+        XCTAssertFalse(speech.isEcho(""))
+        clock += 10
+        XCTAssertFalse(speech.isEcho("Done"), "long after, a \"done\" is the owner's")
+    }
+
     func testADictationIsNotHandsFreeUntilTheTalkSaysSo() {
         let dictation = Dictation()
         XCTAssertFalse(dictation.handsFree)
