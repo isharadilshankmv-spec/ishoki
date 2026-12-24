@@ -25,11 +25,11 @@ final class UIPerformanceRegressionTests: XCTestCase {
         let second = cache.entries(from: entries, revealed: nil)
 
         XCTAssertEqual(first.map(\.id), [user.id, reply.id])
-        XCTAssertTrue(first.isTriviallyIdentical(to: second))
+        XCTAssertTrue(sameStorage(first, second))
 
         let revealed = cache.entries(from: entries, revealed: greeting.id)
         XCTAssertEqual(revealed.map(\.id), [greeting.id, user.id, reply.id])
-        XCTAssertFalse(first.isTriviallyIdentical(to: revealed))
+        XCTAssertFalse(sameStorage(first, revealed))
     }
 
     func testModelKeysSnapshotCacheRefreshesImmediatelyOnSaveAndRemove() throws {
@@ -102,7 +102,7 @@ final class UIPerformanceRegressionTests: XCTestCase {
         let orderedFirst = sessions.ordered
         let orderedSecond = sessions.ordered
         XCTAssertEqual(orderedFirst.count, 1)
-        XCTAssertTrue(orderedFirst.isTriviallyIdentical(to: orderedSecond))
+        XCTAssertTrue(sameStorage(orderedFirst, orderedSecond))
 
         let logFile = tempDir.appendingPathComponent("action-log.jsonl")
         let log = ActionLog(file: logFile)
@@ -473,4 +473,15 @@ final class UIPerformanceRegressionTests: XCTestCase {
         row.scrollViewDidEndDecelerating(row)
         XCTAssertFalse(clock.isRunning, "Clock must remain paused during post-deceleration rest period")
     }
+}
+
+/// The same storage: `isTriviallyIdentical(to:)` in Swift 6.4 (Xcode 27); with Xcode 26 the same count
+/// and buffer address, as the app's own check in ChatView does.
+private func sameStorage<Element>(_ one: [Element], _ other: [Element]) -> Bool {
+    #if compiler(>=6.4)
+    return one.isTriviallyIdentical(to: other)
+    #else
+    guard one.count == other.count else { return false }
+    return one.withUnsafeBufferPointer { mine in other.withUnsafeBufferPointer { $0.baseAddress == mine.baseAddress } }
+    #endif
 }

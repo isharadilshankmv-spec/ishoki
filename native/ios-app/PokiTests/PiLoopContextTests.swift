@@ -105,9 +105,15 @@ final class PiLoopContextTests: XCTestCase {
 
     func testLatestScreenshotSurvivesTextOnlyResultsAndIsReplacedByTheNextScreenshot() async throws {
         let steps = 40
-        let server = try FakeCompletions(replies: (1...steps).map { step in
-            FakeCompletions.tool(step == 1 ? "look" : "do", ["step": step, "picture": step == 1 || step == 25])
-        } + [FakeCompletions.text("Finished reading.")])
+        // Spelled out step by step: Xcode 26's type checker gives up on the one-expression form.
+        var replies: [String] = []
+        for step in 1...steps {
+            let name = step == 1 ? "look" : "do"
+            let arguments: [String: Any] = ["step": step, "picture": step == 1 || step == 25]
+            replies.append(FakeCompletions.tool(name, arguments))
+        }
+        replies.append(FakeCompletions.text("Finished reading."))
+        let server = try FakeCompletions(replies: replies)
         var performed = 0
         func picture(_ step: Int) -> Data { Data("sparse-picture-\(step)".utf8) }
         let loop = PiLoop(provider: .custom, model: fixtureModel(on: server),
@@ -121,7 +127,7 @@ final class PiLoopContextTests: XCTestCase {
         let outcome = await loop.run("Read the picture, then continue with text-only pages.",
                                      instructions: "Keep reading.", maxTurns: 45) { _ in }
 
-        XCTAssertEqual(outcome, .done)
+        XCTAssertEqual(outcome, PiLoop.Outcome.done)
         XCTAssertEqual(performed, 40)
         XCTAssertEqual(server.requests.count, 41)
         guard server.requests.count == 41 else { return }
@@ -134,8 +140,10 @@ final class PiLoopContextTests: XCTestCase {
             XCTAssertEqual(count, 1, "Keep the latest permitted screenshot at result \(step)")
             if step >= 28 { XCTAssertFalse(payload.contains(picture(1).base64EncodedString())) }
         }
-        let firstID = try XCTUnwrap(messages[1].first { $0["role"] as? String == "tool" }?["tool_call_id"] as? String)
-        let pinned = try XCTUnwrap(messages[12].first { $0["tool_call_id"] as? String == firstID })
+        let firstTool: [String: Any]? = messages[1].first { ($0["role"] as? String) == "tool" }
+        let firstID: String = try XCTUnwrap(firstTool?["tool_call_id"] as? String)
+        let pinnedMessage: [String: Any]? = messages[12].first { ($0["tool_call_id"] as? String) == firstID }
+        let pinned: [String: Any] = try XCTUnwrap(pinnedMessage)
         XCTAssertLessThan(try XCTUnwrap(pinned["content"] as? String).count, 600,
                           "Keeping an older image must not keep its full UI tree")
         XCTAssertLessThanOrEqual(messages.map { $0.filter { $0["role"] as? String == "tool" }.count }.max() ?? 0, 12)

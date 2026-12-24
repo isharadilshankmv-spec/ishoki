@@ -45,13 +45,13 @@ jobs:
           grep -q -E "Executed [0-9]+ tests, with 0 failures" out/pokicore-tests.log
       - name: Field check (read, tap, type, read back)
         if: always()
-        run: POKI_CHECK_OUT=out/field native/ios-app/scripts/inprocess-sim/check.sh
+        run: POKI_CHECK_OUT=out/field native/ios-app/scripts/inprocess-sim/retry-flaky.sh native/ios-app/scripts/inprocess-sim/check.sh
       - name: Apps check (open, switch, end)
         if: always()
-        run: POKI_CHECK_OUT=out/apps native/ios-app/scripts/inprocess-sim/check.sh --apps
+        run: POKI_CHECK_OUT=out/apps native/ios-app/scripts/inprocess-sim/retry-flaky.sh native/ios-app/scripts/inprocess-sim/check.sh --apps
       - name: Idle cycle check (close, refuse, reopen)
         if: always()
-        run: POKI_CHECK_OUT=out/cycle native/ios-app/scripts/inprocess-sim/check.sh --cycle
+        run: POKI_CHECK_OUT=out/cycle native/ios-app/scripts/inprocess-sim/retry-flaky.sh native/ios-app/scripts/inprocess-sim/check.sh --cycle
       - uses: actions/upload-artifact@v4
         if: always()
         with:

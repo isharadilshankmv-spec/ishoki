@@ -42,7 +42,17 @@ def summary(body):
         "tools": sorted(t.get("function", {}).get("name", "") for t in body.get("tools", [])),
         "tool_results": len(tool_results),
         "pictures": pictures,
+        # What the last tool sent back, so a failed step says why.
+        "last_result": text_of(tool_results[-1].get("content"))[:400] if tool_results else "",
     }
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return ""
 
 
 class Handler(BaseHTTPRequestHandler):
