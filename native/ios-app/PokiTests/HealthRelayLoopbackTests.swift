@@ -362,7 +362,7 @@ final class HealthRelayLoopbackTests: XCTestCase {
     func testAllRelayOfflineAndPairingReasonsNeverLeakRawEnglishInChinese() async throws {
         let relaySamples: [(raw: String, expectedZhHans: String)] = [
             ("stopped", "已停止"),
-            ("Ishoki is shutting down", "Ishoki 正在关闭"),
+            ("Poki is shutting down", "Ishoki 正在关闭"),  // PokiCore's own words (Relay.swift)
             ("connecting to the relay did not finish within 15 s", "连接远程连接服务超时"),
             ("the relay's challenge did not finish within 15 s", "远程连接服务响应超时"),
             ("the relay's ready did not finish within 15 s", "远程连接服务响应超时"),

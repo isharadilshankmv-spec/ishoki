@@ -240,13 +240,13 @@ final class VoiceUtteranceGoalTests: XCTestCase {
                 let tools = try XCTUnwrap(session["tools"] as? [[String: Any]])
                 XCTAssertEqual(tools.compactMap { $0["name"] as? String }, ["get_ios_version", "look", "open_app", "do"])
 
-                XCTAssertLessThanOrEqual(instructions.count, 2973)
+                XCTAssertLessThanOrEqual(instructions.count, 2983)  // +10: the name Ishoki
                 for forbidden in ["Goal update", "Reconnect goal recovery", "forbidsSend", "replacementScope"] {
                     XCTAssertFalse(instructions.contains(forbidden))
                     for tool in tools { XCTAssertFalse((tool["description"] as? String ?? "").contains(forbidden)) }
                 }
                 let nonDoToolChars = tools.filter { ($0["name"] as? String) != "do" }.compactMap { $0["description"] as? String }.reduce(0) { $0 + $1.count }
-                XCTAssertEqual(nonDoToolChars, 600, "Static non-do tool descriptions drifted from main baseline.")
+                XCTAssertEqual(nonDoToolChars, 604, "Static non-do tool descriptions drifted from main baseline (604 with the name Ishoki).")
                 let allToolChars = tools.compactMap { $0["description"] as? String }.reduce(0) { $0 + $1.count }
                 XCTAssertLessThanOrEqual(allToolChars, 8100)
 

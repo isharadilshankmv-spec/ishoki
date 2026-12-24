@@ -33,6 +33,7 @@ final class DeviceStrainTests: XCTestCase {
     }
 
     func testAHotPhoneStillsTheRowsAndDrawsTheFlatBearUntilItCools() throws {
+        try XCTSkipIf(Bundle.main.url(forResource: "PokiBear", withExtension: "usdz") == nil, "Ishoki has no three-dimensional bear")
         let window = try show(VStack {
             PokiPortrait(mood: .ready, side: 80)
             HomePage(pick: { _ in }) { EmptyView() }

@@ -4433,9 +4433,9 @@ extension VoiceModelTests {
         let expectedLiveVoice = ["Executor", "Language", "Brevity", "Evidence", "Interruption", "Recovery"]
         let expectedCodexVoice = ["Executor", "Language", "Brevity", "Evidence", "Interruption"]
         let budgets: [(language: String, name: String, realtime: Int, liveVoice: Int, liveExecutor: Int, codexVoice: Int, codexExecutor: Int)] = [
-            ("zh-Hans", "Chinese, Simplified", 2944, 1451, 2882, 870, 2755),
-            ("en", "English", 2932, 1439, 2870, 858, 2743),
-            ("zh-Hant", "Chinese, Traditional", 2945, 1452, 2883, 871, 2756),
+            ("zh-Hans", "Chinese, Simplified", 2954, 1461, 2892, 880, 2765),
+            ("en", "English", 2942, 1449, 2880, 868, 2753),
+            ("zh-Hant", "Chinese, Traditional", 2955, 1462, 2893, 881, 2766),
         ]
 
         try await withURLProtocols([OpenAIStub.self]) {

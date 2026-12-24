@@ -25,7 +25,7 @@ final class SigningPageTests: XCTestCase {
         }
         let app = AppModel(launcher: FakeLauncher(), pairer: FakePairing())
         await app.signer.checkLatest()
-        XCTAssertTrue(app.signer.updateAvailable, "the simulator's newer build is known")
+        XCTAssertFalse(app.signer.updateAvailable, "Ishoki never offers the Poki project's releases")
         // The core's own answer (its channels and its sign-in server), as the signer asks at launch.
         SignerBridge.installVault()
         try await SignerBridge.call(["op": "configure", "home": SelfSigner.home.path, "device_name": UIDevice.current.name])

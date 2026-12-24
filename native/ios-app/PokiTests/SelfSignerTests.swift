@@ -122,7 +122,8 @@ final class SelfSignerTests: XCTestCase {
         for _ in 0..<40 { await Task.yield() }
     }
 
-    func testDueUpdatePreflightsAndResumesWithTheRestoredPhoneConnection() async {
+    func testDueUpdatePreflightsAndResumesWithTheRestoredPhoneConnection() async throws {
+        throw XCTSkip("Ishoki never looks up or offers the Poki project's releases (SelfSigner.updateAvailable)")
         let fake = FakeSignerTransport(latestVersion: "99.0.0", latestBuild: "999")
         let signer = SelfSigner(transport: { req, prog in try await fake.send(req, prog) })
         var connected = false
@@ -214,7 +215,8 @@ final class SelfSignerTests: XCTestCase {
         XCTAssertFalse(recovery.failurePending)
     }
 
-    func testMaintainThrottlesChannelChecksEvenWhenSignedInWithLoopback() async {
+    func testMaintainThrottlesChannelChecksEvenWhenSignedInWithLoopback() async throws {
+        throw XCTSkip("Ishoki never looks up or offers the Poki project's releases (SelfSigner.updateAvailable)")
         let fake = FakeSignerTransport(signedIn: true, needsCode: false, latestVersion: "0.0.1", latestBuild: "1")
         let signer = SelfSigner(transport: { req, prog in try await fake.send(req, prog) })
         signer.phone = { ["host": "10.7.0.1"] }
@@ -246,7 +248,8 @@ final class SelfSignerTests: XCTestCase {
         XCTAssertFalse(fake.ops.contains("teams"), "loading teams must not run while a verification code is pending")
     }
 
-    func testRateLimitedAccountBlocksBackgroundSigningAndFailedAutoPrepareBacksOff() async {
+    func testRateLimitedAccountBlocksBackgroundSigningAndFailedAutoPrepareBacksOff() async throws {
+        throw XCTSkip("Ishoki never looks up or offers the Poki project's releases (SelfSigner.updateAvailable)")
         let fake = FakeSignerTransport(signedIn: true, needsCode: false, rateLimited: true, latestVersion: "99.0.0", latestBuild: "999")
         let signer = SelfSigner(transport: { req, prog in try await fake.send(req, prog) })
         signer.phone = { ["host": "10.7.0.1"] }

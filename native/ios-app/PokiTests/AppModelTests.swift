@@ -354,7 +354,8 @@ final class AppModelTests: XCTestCase {
 
     /// Without an Apple Account Poki still looks up the channel's newest build when it starts (ESP-387),
     /// so Home and Signing can say an update is out. On a simulator `-pokiLatest newer` answers for GitHub.
-    func testLooksUpTheNewestBuildWithoutAnAppleAccount() async {
+    func testLooksUpTheNewestBuildWithoutAnAppleAccount() async throws {
+        throw XCTSkip("Ishoki never looks up or offers the Poki project's releases (SelfSigner.updateAvailable)")
         UserDefaults.standard.set("newer", forKey: "pokiLatest")
         defer { UserDefaults.standard.removeObject(forKey: "pokiLatest") }
         let (model, _) = model()

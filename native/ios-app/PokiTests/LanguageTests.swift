@@ -53,8 +53,9 @@ final class LanguageTests: XCTestCase {
             XCTAssertEqual(StatusWord.ready.text, ready)
             XCTAssertEqual(AppLocalization.bundle.localizedString(forKey: "General", value: nil, table: nil), general)
             XCTAssertEqual(AppLanguage.current, appLanguage)
-            XCTAssertTrue(Typeface.usesAllo)
-            XCTAssertEqual(ActivityTheme.usesAllo, language == "en")
+            // Ishoki uses the system font in every language.
+            XCTAssertFalse(Typeface.usesAllo)
+            XCTAssertFalse(ActivityTheme.usesAllo)
             XCTAssertEqual(UserDefaults.standard.string(forKey: AppLocalization.key), language)
             XCTAssertEqual(SharedContainer.defaults.string(forKey: "effectiveUILanguage"), language)
             XCTAssertEqual(AppLocalization.locale.region, Locale.current.region)
