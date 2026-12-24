@@ -76,6 +76,19 @@ final class ScreenControlTests: XCTestCase {
         XCTAssertEqual(ScreenControl.noted("Find it."), "Find it.")
     }
 
+    func testOnlyTheConnectorsBotTasksAreBotTasksAndKeepTheirNoteInHeadlessMode() {
+        XCTAssertTrue(ScreenControl.isBotTask("Task from the Ish Bots bot \"Sage\" (through the ishoki connector):\nFind my next meeting."))
+        XCTAssertTrue(ScreenControl.isBotTask("  Task from the Ish Bots bot \"X\": go"))
+        XCTAssertFalse(ScreenControl.isBotTask("Find my next meeting."), "the owner's own task from the page")
+        XCTAssertFalse(ScreenControl.isBotTask("Please: Task from the Ish Bots bot"))
+        ScreenControl.set(false)
+        ScreenControl.beginHeadlessTask()
+        defer { ScreenControl.endHeadlessTask() }
+        let noted = ScreenControl.noted("Find it.")
+        XCTAssertTrue(noted.contains("Headless Mode on"))
+        XCTAssertTrue(noted.contains("do not ask them anything"), "a bot's task keeps its own note")
+    }
+
     func testHeadlessForIshBotsIsOnUnlessTurnedOff() {
         let defaults = UserDefaults.standard
         let kept = defaults.object(forKey: ScreenControl.botsKey)

@@ -867,7 +867,9 @@ final class ChatModel {
                                                    includeMemoryAttribution: !SkillStore.shared.notes.isEmpty,
                                                    includeCountedScroll: countedScroll != nil,
                                                    includeCountedScrollReply: kind == .poki && countedScroll != nil)
-            let instructions = [context.text, restoredContext, continuation, ActNow.instructions, ActNow.now()].compactMap { $0 }.joined(separator: "\n\n")
+            let spokenNote: String? = spokenTask ? VoiceHandsFree.spokenTaskNote : nil
+            spokenTask = false
+            let instructions = [context.text, restoredContext, continuation, spokenNote, ActNow.instructions, ActNow.now()].compactMap { $0 }.joined(separator: "\n\n")
             // Another model starts a new conversation on the model's side; the chat on screen stays.
             if client?.signature != "\(provider.rawValue)/\(model)" {
                 client = provider == .openai ? OpenAIClient(key: key, model: model) : AnthropicClient(key: key, model: model)

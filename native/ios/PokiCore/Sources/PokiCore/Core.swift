@@ -209,9 +209,12 @@ public enum AutoUnlockOutcome: Sendable, Equatable {
 }
 
 public protocol CoreHost: AnyObject, Sendable {
-    /// Screen Control, the owner's switch in the app's Settings. false: no look or do reads or touches
-    /// the screen, from any chat, voice, relay or outside agent (the owner, Dec 24 2026).
+    /// Screen Control, the owner's switch in the app's Settings (shown as Headless Mode, its opposite),
+    /// or a bot's task running headless. false: no look or do reads or touches the screen, from any chat,
+    /// relay or outside agent (the owner, Dec 24 2026).
     var screenControlAllowed: Bool { get }
+    /// The owner's own switch alone: the owner's voice depends only on it, not on a bot's headless task.
+    var ownerScreenControlAllowed: Bool { get }
     func signingKey() throws -> RelayKey
     /// sha256 (hex) of each connector secret.
     func accessHashes() -> [String]
@@ -253,6 +256,7 @@ public protocol CoreHost: AnyObject, Sendable {
 
 extension CoreHost {
     public var screenControlAllowed: Bool { true }
+    public var ownerScreenControlAllowed: Bool { screenControlAllowed }
     public func jpegPair(fromPNG png: Data, width: Int, quality: Double, thumbnailWidth: Int, thumbnailQuality: Double) throws -> EncodedPicturePair {
         let main = try jpeg(fromPNG: png, width: width, quality: quality)
         let thumb = try? jpeg(fromPNG: png, width: thumbnailWidth, quality: thumbnailQuality)
@@ -965,13 +969,14 @@ public final class PokiCore: @unchecked Sendable {
         }
     }
 
-    /// A look or do while the owner has Screen Control off: refused before anything reaches the phone.
-    static let screenControlOff = "not_sent: Screen Control is off on this iPhone (Ishoki › Settings › Screen Control), so nothing on its screen is read or touched. Nothing was sent. Do the task another way, or ask the owner to turn Screen Control on."
+    /// A look or do while Ishoki is headless: refused before anything reaches the phone.
+    static let screenControlOff = "not_sent: Ishoki is headless on this iPhone (Settings › Headless Mode, or Headless for Ish Bots for a bot's task), so nothing on its screen is read or touched. Nothing was sent. Do the task another way, or say plainly that it needs the screen."
 
     private func callInAutomationScope(_ name: String, _ args: JSON, session: String?, answerBy: Double?, local: Bool, expectedApps: Set<String>?, conversation: String?, byOwnersVoice: Bool, localTask: String?, offeredMemoryIDs: Set<String>, fastVoiceDirect: Bool, onActionSucceeded: ActionSucceeded?) async -> ToolResult {
         if name == "status" { return status(includeOwnerDecisions: !fastVoiceDirect) }
         guard !PhoneOperationCancellation.stopped else { return Computer.stoppedResult }
-        if name == "look" || name == "do", host?.screenControlAllowed == false {
+        if name == "look" || name == "do",
+           (byOwnersVoice ? host?.ownerScreenControlAllowed : host?.screenControlAllowed) == false {
             return ToolResult(text: Self.screenControlOff, jpeg: nil, isError: true)
         }
         if fastVoiceDirect, name != "look", name != "do" {

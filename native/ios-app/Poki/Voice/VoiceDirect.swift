@@ -617,6 +617,21 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
         engine.prepare()
         do {
             try engine.start()
+        } catch let error where input.isVoiceProcessingEnabled {
+            // Voice processing can keep the microphone from starting (some Bluetooth routes): once more
+            // without it, so the talk still listens.
+            AppLog.shared.add("voice", "dictation microphone did not start with voice processing code=\((error as NSError).code); trying without it")
+            engine.stop()
+            input.removeTap(onBus: 0)
+            try? input.setVoiceProcessingEnabled(false)
+            Self.tap(input, into: feed)
+            engine.prepare()
+            do {
+                try engine.start()
+            } catch {
+                stopListening()
+                throw error
+            }
         } catch {
             stopListening()
             throw error

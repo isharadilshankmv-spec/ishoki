@@ -195,9 +195,10 @@ final class WebControl {
             await report(id, saved, ["type": "status", "status": "failed", "text": "Ishoki was not ready on \(saved.deviceName)."])
             return
         }
-        // Headless for Ish Bots: the task never needs the screen, so rather than being turned away it waits
-        // (up to three minutes) for the task under way.
-        let headless = ScreenControl.botsHeadless
+        // Headless for Ish Bots: a bot's task (the ishoki connector marks it) never needs the screen, so
+        // rather than being turned away it waits (up to three minutes) for the task under way. The owner's
+        // own task from the page may use the screen.
+        let headless = ScreenControl.botsHeadless && ScreenControl.isBotTask(task)
         if Self.busy {
             guard headless else {
                 await report(id, saved, ["type": "status", "status": "failed", "text": "\(saved.deviceName) is busy with another task. Try again when it is done."])
@@ -206,9 +207,15 @@ final class WebControl {
             await report(id, saved, ["type": "status", "status": "running", "text": "Waiting for the task under way on \(saved.deviceName)."])
             var waited = 0
             while Self.busy, waited < 180, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                waited += 1
+                try? await Task.sleep(for: .seconds(2))
+                waited += 2
+                // A ping keeps the task alive on the relay, and Stop on the page is heard while it waits.
+                if await report(id, saved, ["type": "ping"]) {
+                    await report(id, saved, ["type": "status", "status": "stopped", "text": "Stopped before it started on \(saved.deviceName)."])
+                    return
+                }
             }
+            if Task.isCancelled { return }
             if Self.busy {
                 await report(id, saved, ["type": "status", "status": "failed", "text": "\(saved.deviceName) was still busy after 3 minutes. Try again later."])
                 return

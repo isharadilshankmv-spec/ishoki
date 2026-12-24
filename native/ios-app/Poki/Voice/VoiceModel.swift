@@ -1388,6 +1388,9 @@ final class VoiceModel {
     /// may run.
     @ObservationIgnored private var handsFreeEndpoint: Task<Void, Never>?
     @ObservationIgnored private var handsFreeLongest: Task<Void, Never>?
+    /// When hands-free recognition last ended without a word (uptime seconds), to stop a request that
+    /// keeps ending at once.
+    @ObservationIgnored private var handsFreeSilentEnds: [TimeInterval] = []
     /// The owner ended the talk by voice ("goodbye", "stop listening", "close the app"): AppModel ends
     /// it as the owner's own Stop does. Ishoki itself stays open.
     var onOwnerEndedTalk: (@MainActor () -> Void)?
@@ -2663,7 +2666,13 @@ final class VoiceModel {
                 resumeHandsFree(dictation)
                 return
             }
-            guard let chat = AskPoki.chat else { phase = .lost(VoiceError.noBridge.words); return }
+            guard let chat = AskPoki.chat else {
+                // The microphone goes off with the talk (hands-free kept it on).
+                dictation.cancel()
+                holdingMicrophone = false
+                phase = .lost(VoiceError.noBridge.words)
+                return
+            }
             if chat.running { lines.append(VoiceLine(role: .note, text: AppLocalization.text(LocalizedStringResource("Poki is still on the last task.")))); phase = .listening; resumeHandsFree(dictation); return }
             let before = chat.entries.count
             let callsBefore = chat.calls.count
@@ -2807,7 +2816,18 @@ final class VoiceModel {
             if heardWords {
                 self.finishDictation(dictation, read: dictation.finish)
             } else {
-                // iOS ended a silent request: listen on with a new one.
+                // iOS ended a silent request: listen on with a new one. Requests that end at once again and
+                // again (speech recognition off or out of reach) end the talk with why, not a busy loop.
+                let at = ProcessInfo.processInfo.systemUptime
+                self.handsFreeSilentEnds = self.handsFreeSilentEnds.filter { at - $0 < 8 } + [at]
+                if self.handsFreeSilentEnds.count >= 4 {
+                    self.handsFreeSilentEnds = []
+                    self.log.add("voice", "hands-free: recognition ended at once 4 times in 8 s; the talk stops")
+                    dictation.cancel()
+                    self.holdingMicrophone = false
+                    self.phase = .lost(AppLocalization.text(LocalizedStringResource("Ishoki stopped listening because speech recognition kept failing. Check the connection, or turn on Siri & Dictation in Settings, then start again.")))
+                    return
+                }
                 self.resumeHandsFree(dictation)
             }
         }
@@ -2868,6 +2888,8 @@ final class VoiceModel {
             return true
         } catch {
             log.add("voice", "hands-free could not listen again code=\((error as NSError).code)")
+            // The microphone goes off with the talk.
+            dictation.cancel()
             holdingMicrophone = false
             phase = .lost(VoiceError.reason(for: error))
             return false
@@ -2893,7 +2915,12 @@ final class VoiceModel {
 
     /// Stops Poki's voice reply. Anything running on the phone keeps running.
     func stopTalking() {
-        if let dictation { dictation.stopSpeaking(); if phase == .speaking { phase = .listening }; return }
+        if let dictation {
+            // A cut-off answer never says it finished, so hands-free listens again here.
+            dictation.stopSpeaking()
+            if phase == .speaking { phase = .listening; resumeHandsFree(dictation) }
+            return
+        }
         guard let link, liveCloseTimeout == nil else { return }
         trace("reply stop requested by owner")
         if usesLive {
@@ -6334,6 +6361,10 @@ extension VoiceModel {
               fastVoiceTranscriber != nil, let actions = fastVoiceActions else { return }
         let trimmedPartial = partial.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedPartial.rangeOfCharacter(from: .alphanumerics) != nil else { return }
+        // Its own spoken result coming back is not the owner: it stops nothing and shows nothing.
+        if fastVoiceSpeech.isEcho(trimmedPartial) { return }
+        // The owner speaking: Ishoki stops talking.
+        fastVoiceSpeech.stop()
         interruptFastVoiceAction(source: "partial")
         fastVoiceLiveCaption = trimmedPartial
         if fastVoiceTurnPartials.last != trimmedPartial {

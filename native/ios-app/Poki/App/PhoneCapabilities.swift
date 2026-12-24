@@ -17,8 +17,10 @@ enum ComputerPreparation {
 ///
 /// Settings shows it as Headless Mode, its opposite (the owner, Dec 24 2026: "I still don't see the
 /// headless turn on off button"). Headless for Ish Bots (the owner: "turn on headless only for Ish Bots
-/// ... they ask, it goes and finds it without even letting me know and delivers") makes every task from
-/// the relay (a bot through the ishoki connector, or the Web Control page) headless while it runs.
+/// ... they ask, it goes and finds it without even letting me know and delivers") makes a bot's task
+/// headless while it runs: a task the ishoki connector sends for one of his bots, which starts with
+/// botTaskMarker. The owner's own task on the Web Control page may use the screen as before. Only that
+/// task is headless: the owner's own voice keeps the screen (ownerAllowed) meanwhile.
 enum ScreenControl {
     static let key = "screenControl.enabled"
     static let botsKey = "screenControl.botsHeadless"
@@ -46,11 +48,20 @@ enum ScreenControl {
     /// Added to a task's instructions while off.
     static let note = "\n\nIshoki is headless on this iPhone: the owner turned Headless Mode on, so you cannot see, open or touch any app on the iPhone's screen, and phone steps are refused. Get the task done another way: the phone tools (calendar_events, calendar_add_event, reminders_list, reminders_add, contacts_search, phone_location, photos_find and the others) for the iPhone's own Calendar, Reminders, Contacts, location and Photos, which they reach without the screen; the web tools (Ishoki's own browser, which is not on the screen) for websites; and the Ish Bots connector (ishbots__list_bots, ishbots__ask_bot, ishbots__check_bot) to hand anything that needs an app or an account to one of the owner's bots, which work on their own computers and accounts. Write the bot's message as the whole task. If neither can do it, say plainly that it needs the screen (Settings › Headless Mode off)."
     /// Added to a bot's task while Headless for Ish Bots is on.
-    static let botNote = "\n\nThis task came from one of the owner's Ish Bots bots (or their Web Control page), and such tasks run headless on this iPhone (Settings › Headless for Ish Bots): you cannot see, open or touch any app on the screen, and phone steps are refused. Find what is asked with the phone tools (calendar_events, reminders_list, contacts_search, phone_location, photos_find and the others reach the iPhone's own Calendar, Reminders, Contacts, location and Photos without the screen), Screen History, memory and the web tools, then answer with exactly what was found, complete enough for the bot to use it. The owner is not watching, so do not ask them anything. If it can only be found on the screen, say so plainly."
-    /// The task's instructions, with the note while headless.
+    static let botNote = "\n\nThis task came from one of the owner's Ish Bots bots, and such tasks run headless on this iPhone (Settings › Headless for Ish Bots): you cannot see, open or touch any app on the screen, and phone steps are refused. Find what is asked with the phone tools (calendar_events, reminders_list, contacts_search, phone_location, photos_find and the others reach the iPhone's own Calendar, Reminders, Contacts, location and Photos without the screen), Screen History, memory and the web tools, then answer with exactly what was found, complete enough for the bot to use it. The owner is not watching, so do not ask them anything. If it can only be found on the screen, say so plainly."
+    /// The task's instructions, with the note while headless (both notes for a bot's task with Headless
+    /// Mode on: the bot's note says not to ask the owner and to answer fully for the bot).
     static func noted(_ instructions: String) -> String {
-        if !ownerAllowed { return instructions + note }
-        return botTaskHeadless ? instructions + botNote : instructions
+        var text = instructions
+        if !ownerAllowed { text += note }
+        if botTaskHeadless { text += botNote }
+        return text
+    }
+    /// How the ishoki connector (on the iMac) starts a task it sends for one of the owner's bots, as in
+    /// `Task from the Ish Bots bot "Sage" (through the ishoki connector):`.
+    static let botTaskMarker = "Task from the Ish Bots bot "
+    static func isBotTask(_ task: String) -> Bool {
+        task.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(botTaskMarker)
     }
 }
 

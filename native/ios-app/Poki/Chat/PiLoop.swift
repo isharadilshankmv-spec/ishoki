@@ -963,12 +963,20 @@ private final class Counter: @unchecked Sendable {
     func increment() -> Int { lock.withLock { n += 1; return n } }
 }
 
-/// The model's last answer in a run: its text and whether it called a tool.
+/// The model's last answer in a run: its text, and whether any of its replies since the last prompt
+/// called a tool (a promise after real work, "I'll remind you at 9" once the reminder is made, is no
+/// promise left undone).
 private final class LastReply: @unchecked Sendable {
     private let lock = NSLock()
     private var reply: (text: String, calledTool: Bool)?
-    func set(_ text: String, calledTool: Bool) { lock.withLock { reply = (text, calledTool) } }
-    func clear() { lock.withLock { reply = nil } }
+    private var calledAnyTool = false
+    func set(_ text: String, calledTool: Bool) {
+        lock.withLock {
+            calledAnyTool = calledAnyTool || calledTool
+            reply = (text, calledAnyTool)
+        }
+    }
+    func clear() { lock.withLock { reply = nil; calledAnyTool = false } }
     var value: (text: String, calledTool: Bool)? { lock.withLock { reply } }
 }
 

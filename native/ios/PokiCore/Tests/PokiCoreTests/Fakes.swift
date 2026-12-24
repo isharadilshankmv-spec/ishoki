@@ -143,6 +143,9 @@ final class FakeHost: CoreHost, @unchecked Sendable {
     /// The owner's Screen Control switch.
     let screenControl = LockedBox(true)
     var screenControlAllowed: Bool { screenControl.value }
+    /// The owner's own switch (Headless Mode off); screenControl may be off for a bot's task meanwhile.
+    let ownerScreenControl = LockedBox(true)
+    var ownerScreenControlAllowed: Bool { ownerScreenControl.value }
     let restarts = LockedBox(0)
     let readRunnerState = LockedBox<(@Sendable () -> RunnerState)?>(nil)
     let texts = LockedBox<[RecognizedText]?>(nil)

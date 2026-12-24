@@ -740,8 +740,9 @@ final class AppModel {
     /// the tasks they start themselves never depend on it.
     private func unlockForLocalTask(timeout: Double, forFastVoice: Bool = false, forAgent: Bool = false) async -> AutoUnlockOutcome {
         guard supportsAutoUnlock else { return .skipped }
-        guard ScreenControl.allowed else {
-            log.add("auto-unlock", "lock detected: Screen Control is off, so no task unlocks the iPhone")
+        // The owner's own Fast Voice depends on Headless Mode only, not on a bot's headless task.
+        guard forFastVoice ? ScreenControl.ownerAllowed : ScreenControl.allowed else {
+            log.add("auto-unlock", "lock detected: Ishoki is headless (Headless Mode, or a bot's task), so it does not unlock the iPhone")
             return .skipped
         }
         let handedOver = !forFastVoice && ChatModel.delegatedBusy != nil

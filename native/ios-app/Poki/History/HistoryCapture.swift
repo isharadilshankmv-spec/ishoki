@@ -321,15 +321,15 @@ final class HistoryCapture: ObservableObject {
     private var screenToken: Int32 = NOTIFY_TOKEN_INVALID
     private var loading = true
 
-    /// Passwords, banking, payments and messages: left out on a fresh install, and offered again on
-    /// the Permissions page when removed.
-    /// Never kept: the password apps and Wallet. The owner, Dec 24 2026, asked for the Excluded Apps list
-    /// to go; every other app is kept, these stay out without a setting.
+    /// Never kept: the password apps, Wallet, payments and messages. The owner, Dec 24 2026, asked for the
+    /// Excluded Apps row to go and the passwords to stay safe ("Remove row, keep passwords safe"): these
+    /// stay out without a setting (the ones left out before, and the other password managers).
     static let suggested = [
         "com.apple.Passwords", "com.agilebits.onepassword-ios", "com.apple.Passbook", "com.8bit.bitwarden",
-        "com.lastpass.ilastpass", "com.dashlane.dashlanephonefinal",
+        "com.lastpass.ilastpass", "com.dashlane.dashlanephonefinal", "com.alipay.iphoneclient",
+        "com.paypal.PPClient", "com.apple.MobileSMS", "com.tencent.xin", "net.whatsapp.WhatsApp", "ph.telegra.Telegraph",
     ]
-    private static let listsRemovedKey = "history.excludedAppsRemoved"
+    private static let listsRemovedKey = "history.excludedAppsRemoved2"
 
     init() {
         let defaults = UserDefaults.standard
@@ -340,8 +340,8 @@ final class HistoryCapture: ObservableObject {
             Self.queryLease.setEnabled(legacyEnabled)
         }
         enabled = defaults.bool(forKey: Self.enabledKey)
-        // No Excluded Apps setting any more: once, the lists become Ishoki's own screens and the password
-        // apps and Wallet, and every other app is kept.
+        // No Excluded Apps setting any more: once, the lists become Ishoki's own screens and the apps above,
+        // and every other app is kept. (history.excludedAppsRemoved2: build 3109 left messages and payments in.)
         if !defaults.bool(forKey: Self.listsRemovedKey) {
             defaults.set(ListMode.exclude.rawValue, forKey: "history.listMode")
             defaults.set([Bundle.main.bundleIdentifier ?? "nz.zheha.poki"] + Self.suggested, forKey: "history.excluded")

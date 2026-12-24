@@ -173,8 +173,10 @@ final class AppCoreHost: CoreHost, @unchecked Sendable {
     private var automationEpoch = PhoneOperationCancellation()
 
     var automationCancellation: PhoneOperationCancellation? { lock.withLock { automationEpoch } }
-    /// Screen Control off: PokiCore refuses look and do from every caller.
+    /// Headless (Headless Mode, or a bot's task running headless): PokiCore refuses look and do.
     var screenControlAllowed: Bool { ScreenControl.allowed }
+    /// The owner's own voice depends on Headless Mode only.
+    var ownerScreenControlAllowed: Bool { ScreenControl.ownerAllowed }
     func invalidateAutomation() {
         lock.withLock {
             automationEpoch.cancel()
