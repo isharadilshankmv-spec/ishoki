@@ -3726,7 +3726,8 @@ final class FastVoiceEndToEndTests: XCTestCase {
         noise.emit("Letf.", isFinal: false)
         noise.emit("E...", isFinal: false)
         try await Task.sleep(for: .milliseconds(150))
-        XCTAssertNil(voice.fastVoiceLiveCaption)
+        // The caption still shows the request that is running, not the noise heard meanwhile.
+        XCTAssertEqual(voice.fastVoiceLiveCaption, "点击搜索")
         XCTAssertEqual(voice.fastVoiceStatus, .working)
         XCTAssertNotEqual(voice.phase, .listening)
         XCTAssertFalse(capture.lines().contains { $0.contains("fast voice interrupt") })

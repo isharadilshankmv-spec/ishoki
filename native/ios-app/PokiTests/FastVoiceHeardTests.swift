@@ -37,7 +37,8 @@ final class FastVoiceHeardTests: XCTestCase {
     }
 
     func testBackgroundSpeechOverMusicOrInTheCarIsLeftAlone() {
-        // Full sentences that ask for nothing on the phone: lyrics, a video, a passenger.
+        // Full sentences that ask for nothing on the phone: lyrics, a video, a passenger. "Weather" is
+        // the Weather app's name, but the sentence does not start with it or a command.
         for speech in ["the weather is lovely today", "I really love this song", "we were talking about it",
                        "it was a very long day", "I think that is really nice"] {
             XCTAssertTrue(isRequest(speech, quiet), "\(speech) in a quiet room counts")
@@ -45,6 +46,11 @@ final class FastVoiceHeardTests: XCTestCase {
             XCTAssertFalse(isRequest(speech, car), "\(speech) in the car")
             XCTAssertTrue(isRequest("Ishoki \(speech)", music), "\(speech) said to Ishoki by name")
             XCTAssertTrue(isRequest("hey Ishoki, \(speech)", car), "\(speech) said to Ishoki by name in the car")
+        }
+        // Said to Ishoki with a polite lead-in or the app first, a request still counts over music.
+        for request in ["please open YouTube", "can you open YouTube", "I want to open YouTube",
+                        "just scroll down", "YouTube", "Weather"] {
+            XCTAssertTrue(isRequest(request, music), "\(request) over music")
         }
     }
 

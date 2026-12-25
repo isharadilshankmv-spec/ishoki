@@ -89,16 +89,31 @@ enum FastVoiceHeard {
             return hasDigits ? .request : .ignore("only a name or a greeting")
         }
         if spoken.allSatisfy(fillers.contains) { return hasDigits ? .request : .ignore("filler") }
-        // A request starts with what to do ("open YouTube", "scroll down"), so over music only a command
-        // word in the first two words or an app's name anywhere counts; "it was a very long day" is a lyric.
-        let commanding = spoken.prefix(2).contains(where: isCommandWord) || namesAnApp(spoken)
+        let commanding = spoken.contains(where: isCommandWord) || namesAnApp(spoken)
         if spoken.count <= 2 {
             return commanding || hasDigits ? .request : .ignore("fragment")
         }
-        // In noise (music, a video, the car), words with nothing to do in them are the lyrics, the video
-        // or someone else talking, not a request. Said to Ishoki by name, they count.
-        if surroundings.noisy, !commanding, !hasDigits, !named { return .ignore("background speech") }
+        // In noise (music, a video, the car), only words that start like a request are the owner's;
+        // anything else is the lyrics, the video or someone else talking. "The weather is lovely today"
+        // is a lyric, not a request to open Weather. Said to Ishoki by name, it counts.
+        if surroundings.noisy, !leadsWithRequest(spoken), !hasDigits, !named { return .ignore("background speech") }
         return .request
+    }
+
+    /// Polite lead-ins a request may start with ("please open…", "can you scroll…", "I want to …").
+    private static let leadIns: Set<String> = [
+        "please", "pls", "can", "could", "would", "will", "you", "just", "hey", "ok", "okay",
+        "i", "i'm", "im", "want", "wanna", "need", "to", "let's", "lets", "me", "us",
+    ]
+
+    /// Whether the words start with what to do or an app's name, after a polite lead-in: "open YouTube",
+    /// "please play jazz", "I want to scroll down", "YouTube". Not "the weather is lovely today".
+    private static func leadsWithRequest(_ words: [String]) -> Bool {
+        var index = words.startIndex
+        while index < words.endIndex, leadIns.contains(words[index]) { index += 1 }
+        guard index < words.endIndex else { return false }
+        let first = words[index]
+        return isCommandWord(first) || namesAnApp([first])
     }
 
     /// Whether the name comes first ("Ishoki, open YouTube", "hey Ishoki ...").
