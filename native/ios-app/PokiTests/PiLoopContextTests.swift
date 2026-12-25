@@ -254,7 +254,10 @@ final class PiLoopContextTests: XCTestCase {
         let call = try toolReply("look", arguments: arguments, id: "call_prefix")
         try await ModelServerStub.withStub(additionalHosts: ["api.deepseek.test"], responder: { _, bytes in
             let messages = TestJSON.decodeObjectIfPresent(bytes)?["messages"] as? [[String: Any]]
-            let content = messages?.last?["content"] as? String
+            // The question comes as a string or as text parts; OpenAI-compatible servers take both.
+            let raw = messages?.last?["content"]
+            let content = raw as? String
+                ?? (raw as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined()
             return (200, "text/event-stream", content == "First question." ? call : FakeCompletions.text("Done."))
         }) {
             let model = Model(id: "context-fixture", name: "Context fixture", api: .openAICompletions,
