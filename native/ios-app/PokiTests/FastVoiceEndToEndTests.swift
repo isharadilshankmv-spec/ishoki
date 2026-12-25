@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import PiSwiftAI
 import PokiCore
+import Speech
 import XCTest
 @testable import Poki
 
@@ -3613,6 +3614,250 @@ final class FastVoiceEndToEndTests: XCTestCase {
         XCTAssertFalse(appLogText.contains("大众点评"))
         XCTAssertFalse(DebugBundle.fileNames.contains(FastVoicePrivateTurnDiagnosticLog.fileName))
     }
+
+    // MARK: - Noise over music, the spoken result, and the on-device fallback
+
+    @MainActor
+    func testFastVoiceOverMusicLeavesNoiseAloneKeepsRunningAndSaysWhatItDid() async throws {
+        let storage = try IsolatedTestStorage(prefix: "fast-voice-noise-e2e")
+        defer { try? storage.tearDown() }
+        FastVoiceSettings.setEnabled(true, in: storage.storage)
+        ModelKeys.choose(.deepseek, model: "deepseek-flash", in: storage.storage)
+        try ModelKeys.save("test-deepseek-key", for: .deepseek, storage: storage.storage)
+
+        let sessionAdapter = E2EAudioSessionAdapter()
+        let engineAdapter = E2EAudioEngineAdapter()
+        var recognizers: [E2ESystemRecognizer] = []
+        let uptime = LockedClock(100)
+        let screen = """
+            app: Notes (com.apple.mobilenotes)
+             12 Button "Search" [300,100,60,40]
+            """
+        let stubModel = PiSwiftAI.Model(
+            id: "deepseek-flash",
+            name: "DeepSeek V4.1 Flash",
+            api: .openAICompletions,
+            provider: "deepseek",
+            baseUrl: "https://example.invalid/v1",
+            reasoning: false,
+            input: [.text],
+            cost: ModelCost(input: 0, output: 0, cacheRead: 0, cacheWrite: 0),
+            contextWindow: 128_000,
+            maxTokens: 4096
+        )
+        var phoneCalls: [String] = []
+        var plans = 0
+        var holdDo = true
+        var heldDo: CheckedContinuation<VoicePhoneResult, Never>?
+        var said: [String] = []
+
+        let voice = VoiceModel(
+            clearTap: { _, _, _ in .clear },
+            phoneTool: { _, _, _ in ("ok", false, nil) },
+            phoneToolResult: { name, _, _ in
+                phoneCalls.append(name)
+                uptime.now += 0.05
+                if name == "do", holdDo {
+                    return await withCheckedContinuation { continuation in heldDo = continuation }
+                }
+                return VoicePhoneResult(
+                    text: screen,
+                    failed: false,
+                    screen: nil,
+                    readApp: "com.apple.mobilenotes",
+                    actionFinishedAt: Date(),
+                    actionFinishedUptime: uptime.read()
+                )
+            },
+            readyCue: {},
+            monotonicUptime: { uptime.read() },
+            storage: storage.storage,
+            fastVoiceAudioFactory: {
+                FastVoiceAudio(sessionAdapter: sessionAdapter, engineAdapter: engineAdapter, zeroInputWatchEnabled: false)
+            },
+            fastVoiceTranscriberFactory: { apiKey, partial, final, error in
+                let recognizer = E2ESystemRecognizer()
+                recognizers.append(recognizer)
+                return FastVoiceTranscriber(
+                    apiKey: apiKey,
+                    systemRecognizerFactory: { recognizer },
+                    onPartial: partial,
+                    onFinal: final,
+                    onError: error
+                )
+            },
+            fastVoiceActionsFactory: { storage, tool, openLink in
+                FastVoiceActions(
+                    storage: storage,
+                    tool: tool,
+                    openLink: openLink,
+                    resolveModel: {
+                        FastVoiceModelSelection(provider: .deepseek, model: stubModel, thinkingLevel: .off, apiReasoning: nil)
+                    },
+                    streamTurn: { _, _, _, _ in
+                        plans += 1
+                        return AsyncStream { continuation in
+                            continuation.yield(.textDelta("tap 12\n"))
+                            continuation.yield(.textDelta("done\n"))
+                            continuation.yield(.done(.normal))
+                            continuation.finish()
+                        }
+                    }
+                )
+            }
+        )
+        defer { voice.stop() }
+        // Music plays on the iPhone: the phone's own microphone hears it too.
+        voice.fastVoiceSurroundingsOverride = { FastVoiceSurroundings(otherAudioPlaying: true) }
+        voice.onFastVoiceSpoken = { said.append($0) }
+
+        let started = await voice.start(microphone: true)
+        XCTAssertNotNil(started)
+        let capture = VoiceLogCapture("fast-noise")
+
+        // The owner's request starts running while the microphone keeps listening for the next one.
+        let first = try XCTUnwrap(recognizers.first)
+        first.emit("点击搜索", isFinal: true)
+        await waitForCondition { heldDo != nil && recognizers.count == 2 && plans == 1 }
+        XCTAssertEqual(voice.fastVoiceStatus, .working)
+
+        // Noise heard while it works ("Letf.", "E...") must not stop it or cancel the request.
+        let noise = try XCTUnwrap(recognizers.dropFirst().first)
+        noise.emit("Letf.", isFinal: false)
+        noise.emit("E...", isFinal: false)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertNil(voice.fastVoiceLiveCaption)
+        XCTAssertEqual(voice.fastVoiceStatus, .working)
+        XCTAssertNotEqual(voice.phase, .listening)
+        XCTAssertFalse(capture.lines().contains { $0.contains("fast voice interrupt") })
+        XCTAssertNotNil(heldDo, "the request is still running")
+
+        // It finishes and says what it did instead of "Done.".
+        let gate = try XCTUnwrap(heldDo)
+        heldDo = nil
+        gate.resume(returning: VoicePhoneResult(
+            text: screen,
+            failed: false,
+            screen: nil,
+            readApp: "com.apple.mobilenotes",
+            actionFinishedAt: Date(),
+            actionFinishedUptime: uptime.read()
+        ))
+        await waitForCondition { said == ["Tapped “Search”."] && voice.fastVoiceStatus == .listening }
+        XCTAssertEqual(said, ["Tapped “Search”."])
+        XCTAssertEqual(phoneCalls.filter { $0 == "do" }.count, 1)
+
+        // A noise final ("That's the") is left alone: no plan, nothing said, and it keeps listening.
+        holdDo = false
+        noise.emit("That's the", isFinal: true)
+        await waitForCondition { recognizers.count == 3 }
+        XCTAssertEqual(plans, 1)
+        XCTAssertEqual(said, ["Tapped “Search”."])
+        XCTAssertTrue(voice.isOn)
+        XCTAssertEqual(voice.phase, .listening)
+        XCTAssertTrue(
+            capture.lines().contains { $0.contains("left alone what it heard") },
+            capture.lines().suffix(12).joined(separator: "\n")
+        )
+    }
+
+    @MainActor
+    func testFastVoiceCloudFailureReconnectsOnceThenListensOnDevice() async throws {
+        let storage = try IsolatedTestStorage(prefix: "fast-voice-cloud-fallback")
+        defer { try? storage.tearDown() }
+        FastVoiceSettings.setEnabled(true, in: storage.storage)
+        ModelKeys.choose(.deepseek, model: "deepseek-flash", in: storage.storage)
+        try ModelKeys.save("test-deepseek-key", for: .deepseek, storage: storage.storage)
+        try ModelKeys.save("sk-e2e-openai-key", for: .openai, storage: storage.storage)
+        FastVoiceTranscriptionStore.setSelectedProvider(.openai, in: storage.storage)
+
+        let sessionAdapter = E2EAudioSessionAdapter()
+        let engineAdapter = E2EAudioEngineAdapter()
+        var cloudTransports: [E2ECloudTransport] = []
+        var engines: [E2EStrictOnDeviceEngine] = []
+        let registry = FastVoiceTranscriptionRegistry.makeDefault(
+            cloudTransportFactory: {
+                let transport = E2ECloudTransport()
+                cloudTransports.append(transport)
+                return transport
+            },
+            onDeviceChecker: SystemOnDeviceSpeechChecker(
+                microphonePermission: { .granted },
+                requestMicrophonePermission: { true },
+                speechAuthorization: { .authorized },
+                requestSpeechAuthorization: { .authorized },
+                inspectRecognizer: { _ in (true, true, "en_US") }
+            ),
+            onDeviceEngineFactory: {
+                let engine = E2EStrictOnDeviceEngine()
+                engines.append(engine)
+                return engine
+            }
+        )
+        var phoneCalls: [(name: String, args: String)] = []
+        var said: [String] = []
+        let capture = VoiceLogCapture("fast-cloud-fallback")
+        let voice = VoiceModel(
+            clearTap: { _, _, _ in .clear },
+            phoneTool: { _, _, _ in ("ok", false, nil) },
+            phoneToolResult: { name, args, _ in
+                phoneCalls.append((name, args))
+                return VoicePhoneResult(
+                    text: "app: Notes (com.apple.mobilenotes)\n 12 Button \"Search\" [300,100,60,40]",
+                    failed: false,
+                    screen: nil,
+                    readApp: "com.apple.mobilenotes"
+                )
+            },
+            readyCue: {},
+            storage: storage.storage,
+            fastVoiceAudioFactory: {
+                FastVoiceAudio(sessionAdapter: sessionAdapter, engineAdapter: engineAdapter, zeroInputWatchEnabled: false)
+            },
+            fastVoiceTranscriptionRegistry: registry
+        )
+        defer { voice.stop() }
+        voice.fastVoiceSurroundingsOverride = { .quiet }
+        voice.onFastVoiceSpoken = { said.append($0) }
+
+        let started = await voice.start(microphone: true)
+        XCTAssertNotNil(started)
+        // The OpenAI connection opens and its live transcription is configured.
+        await waitForCondition { cloudTransports.count == 1 && cloudTransports[0].sentTexts.count == 1 }
+        XCTAssertEqual(engines.count, 0)
+        XCTAssertTrue(voice.isOn)
+
+        // The cloud connection drops once: it connects again at once, still on the cloud.
+        cloudTransports[0].close()
+        await waitForCondition { cloudTransports.count == 2 && cloudTransports[1].sentTexts.count == 1 }
+        XCTAssertEqual(engines.count, 0)
+        XCTAssertTrue(voice.isOn)
+        XCTAssertEqual(voice.phase, .listening)
+
+        // It drops again: no error is shown; the rest of the talk listens on the iPhone itself.
+        cloudTransports[1].close()
+        await waitForCondition { engines.count == 1 }
+        XCTAssertEqual(engines.count, 1)
+        XCTAssertEqual(engines.first?.started, 1)
+        XCTAssertTrue(voice.isOn)
+        XCTAssertEqual(voice.phase, .listening)
+        XCTAssertEqual(
+            capture.lines().filter { $0.contains("listening on the iPhone for the rest of the talk") }.count,
+            1,
+            capture.lines().suffix(15).joined(separator: "\n")
+        )
+
+        // It hears the owner on the iPhone and does what was asked, saying what it did.
+        let engine = try XCTUnwrap(engines.first)
+        engine.emitFinal("打开计算器")
+        await waitForCondition { said == ["Opened Calculator."] }
+        XCTAssertEqual(said, ["Opened Calculator."])
+        XCTAssertTrue(
+            phoneCalls.contains { $0.name == "do" && $0.args.contains("com.apple.calculator") },
+            "\(phoneCalls)"
+        )
+        XCTAssertTrue(voice.isOn)
+    }
 }
 
 private actor FastVoiceIdleSpyTransport: HTTPTransport {
@@ -3724,6 +3969,76 @@ private final class E2ESonioxTransport: FastVoiceWebSocketTransport {
         return next
     }
     func push(_ text: String) { continuation.yield(.string(text)) }
+    func close() {
+        closed = true
+        continuation.finish()
+    }
+}
+
+/// The iPhone's own recognizer as Fast Voice's on-device fallback: the test emits its partials and
+/// finals, as the system recognizer does.
+@MainActor
+private final class E2EStrictOnDeviceEngine: StrictOnDeviceSpeechEngine {
+    var started = 0
+    var appendedBytes = 0
+    var cancelled = 0
+    private var onResult: (@MainActor (String, Bool) -> Void)?
+
+    func start(
+        locale: Locale,
+        requiresOnDeviceRecognition: Bool,
+        onResult: @escaping @MainActor (String, Bool) -> Void,
+        onError: @escaping @MainActor (Error) -> Void
+    ) throws {
+        started += 1
+        self.onResult = onResult
+    }
+
+    func appendPCM16(_ data: Data, sampleRate: Double) { appendedBytes += data.count }
+    func endAudio() {}
+    func cancel() { cancelled += 1 }
+
+    func emitFinal(_ text: String) { onResult?(text, true) }
+}
+
+/// A cloud transcription connection for the fallback test: the test closes it to simulate the
+/// connection dropping.
+@MainActor
+private final class E2ECloudTransport: FastVoiceWebSocketTransport {
+    var connectedRequest: URLRequest?
+    var sentTexts: [String] = []
+    var closed = false
+
+    private let stream: AsyncThrowingStream<FastVoiceWebSocketMessage, Error>
+    private let continuation: AsyncThrowingStream<FastVoiceWebSocketMessage, Error>.Continuation
+    private var iterator: AsyncThrowingStream<FastVoiceWebSocketMessage, Error>.AsyncIterator?
+    private var isReceiving = false
+
+    init() {
+        var cont: AsyncThrowingStream<FastVoiceWebSocketMessage, Error>.Continuation!
+        stream = AsyncThrowingStream { cont = $0 }
+        continuation = cont
+    }
+
+    func connect(request: URLRequest) async throws { connectedRequest = request }
+    func sendText(_ text: String) async throws { sentTexts.append(text) }
+    func sendData(_ data: Data) async throws {}
+
+    func receive() async throws -> FastVoiceWebSocketMessage {
+        precondition(!isReceiving, "Concurrent receive() calls are not supported")
+        isReceiving = true
+        var localIterator = iterator ?? stream.makeAsyncIterator()
+        iterator = nil
+        defer {
+            iterator = localIterator
+            isReceiving = false
+        }
+        guard let next = try await localIterator.next() else { throw URLError(.cancelled) }
+        return next
+    }
+
+    func push(_ text: String) { continuation.yield(.string(text)) }
+
     func close() {
         closed = true
         continuation.finish()

@@ -2,10 +2,13 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// The three built-in Fast Voice transcription providers.
+/// The built-in Fast Voice transcription providers. OpenAI and Gemini use the keys saved in Models (the
+/// owner, Dec 25 2026: "enable Gemini and OpenAI for those like fast transcribing as well").
 enum FastVoiceTranscriptionProviderID: String, CaseIterable, Identifiable, Hashable, Sendable {
     case soniox
     case bailian
+    case openai
+    case gemini
     case system
 
     var id: String { rawValue }
@@ -20,8 +23,21 @@ enum FastVoiceTranscriptionProviderID: String, CaseIterable, Identifiable, Hasha
             AppLocalization.text(LocalizedStringResource("Soniox"))
         case .bailian:
             AppLocalization.text(LocalizedStringResource("Alibaba Cloud Bailian"))
+        case .openai:
+            "OpenAI"
+        case .gemini:
+            "Gemini"
         case .system:
             AppLocalization.text(LocalizedStringResource("On-Device Dictation"))
+        }
+    }
+
+    /// The Models provider whose key this one uses, for OpenAI and Gemini.
+    var modelProvider: ModelProvider? {
+        switch self {
+        case .openai: .openai
+        case .gemini: .gemini
+        case .soniox, .bailian, .system: nil
         }
     }
 }
@@ -41,6 +57,8 @@ struct FastVoiceTranscriptionProviderKey: Hashable, RawRepresentable, Sendable {
 
     static let soniox = FastVoiceTranscriptionProviderKey(builtIn: .soniox)
     static let bailian = FastVoiceTranscriptionProviderKey(builtIn: .bailian)
+    static let openai = FastVoiceTranscriptionProviderKey(builtIn: .openai)
+    static let gemini = FastVoiceTranscriptionProviderKey(builtIn: .gemini)
     static let system = FastVoiceTranscriptionProviderKey(builtIn: .system)
 
     static func custom(_ identifier: String) -> FastVoiceTranscriptionProviderKey {
@@ -98,6 +116,9 @@ struct FastVoiceTranscriptionRequest: Equatable, Sendable {
 
 enum FastVoiceTranscriptionFallbackReason: Equatable, Sendable {
     case missingAPIKey
+    /// The cloud provider failed during this talk (no connection, a refusal): the rest of the talk
+    /// listens on the iPhone instead of ending.
+    case cloudFailed
 }
 
 enum FastVoiceTranscriptionRegistryError: LocalizedError, Equatable, Sendable {
@@ -115,6 +136,10 @@ enum FastVoiceTranscriptionRegistryError: LocalizedError, Equatable, Sendable {
                 AppLocalization.text(LocalizedStringResource("Add a Soniox API key or switch to On-Device Dictation."))
             case .bailian:
                 AppLocalization.text(LocalizedStringResource("Add an Alibaba Cloud Bailian API key or switch to On-Device Dictation."))
+            case .openai:
+                AppLocalization.text(LocalizedStringResource("Add an OpenAI key in Settings › Models or switch to On-Device Dictation."))
+            case .gemini:
+                AppLocalization.text(LocalizedStringResource("Add a Gemini key in Settings › Models or switch to On-Device Dictation."))
             case .system:
                 AppLocalization.text(LocalizedStringResource("On-device speech recognition is not ready."))
             }
@@ -153,15 +178,21 @@ enum FastVoiceTranscriptionStore {
     static let sonioxKeychainAccount = "voice.soniox.apiKey"
     static let bailianKeychainAccount = "voice.bailian.apiKey"
 
+    /// Fast Voice's own Keychain account for a provider's key. OpenAI and Gemini have none: they use the
+    /// key saved in Models (`ModelKeys`).
     static func keychainAccount(for provider: FastVoiceTranscriptionProviderID) -> String? {
         switch provider {
         case .soniox: sonioxKeychainAccount
         case .bailian: bailianKeychainAccount
-        case .system: nil
+        case .openai, .gemini, .system: nil
         }
     }
 
     static func apiKey(for provider: FastVoiceTranscriptionProviderID, storage: PokiStorage = .live) -> String? {
+        if let modelProvider = provider.modelProvider {
+            let key = ModelKeys.key(modelProvider, storage: storage)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return key?.isEmpty == false ? key : nil
+        }
         guard let account = keychainAccount(for: provider),
               let data = try? Keychain.read(account, storage: storage),
               let raw = String(data: data, encoding: .utf8) else {
@@ -209,6 +240,10 @@ enum FastVoiceTranscriptionStore {
            BailianASREndpoint.normalizedWorkspaceID(bailianWorkspaceID(in: storage)) != nil {
             return .bailian
         }
+        // A cloud model hears far better than on-device dictation over music, noise and a car's
+        // microphone; with no Fast Voice choice made, the OpenAI or Gemini key from Models is used.
+        if hasAPIKey(for: .openai, storage: storage) { return .openai }
+        if hasAPIKey(for: .gemini, storage: storage) { return .gemini }
         return .system
     }
 
@@ -274,6 +309,12 @@ enum FastVoiceTranscriptionStore {
                 return .misconfigured(provider: .bailian, error: .invalidWorkspaceID)
             }
             return .use(.bailian)
+
+        case .openai, .gemini:
+            guard hasAPIKey(for: chosen, storage: storage) else {
+                return .fallbackToSystem(requested: chosen, reason: .missingAPIKey)
+            }
+            return .use(chosen)
 
         case .system:
             return .use(.system)
@@ -890,7 +931,7 @@ final class StrictOnDeviceSpeechSession: FastVoiceTranscriptionSession {
 /// in `FastVoiceTranscriber`, keeping Soniox registered independently without coupling it to
 /// Bailian or the execution layer.
 @MainActor
-final class FastVoiceSonioxSession: FastVoiceTranscriptionSession {
+final class FastVoiceSonioxSession: FastVoiceTranscriptionSession, FastVoiceTrailingAudio {
     let providerKey: FastVoiceTranscriptionProviderKey = .soniox
 
     func takeNextUtterancePCM() -> Data? {
@@ -992,6 +1033,9 @@ final class FastVoiceTranscriptionRegistry {
         bailianTransportFactory: @escaping @MainActor () -> BailianWebSocketTransport = {
             URLSessionBailianWebSocketTransport()
         },
+        cloudTransportFactory: @escaping @MainActor () -> FastVoiceWebSocketTransport = {
+            SystemFastVoiceWebSocketTransport()
+        },
         onDeviceChecker: SystemOnDeviceSpeechChecker = .live,
         onDeviceEngineFactory: @escaping @MainActor () -> StrictOnDeviceSpeechEngine = {
             AppleStrictOnDeviceSpeechEngine()
@@ -1021,6 +1065,23 @@ final class FastVoiceTranscriptionRegistry {
                 configuration: config,
                 transportFactory: bailianTransportFactory
             )
+        }
+        registry.register(.openai) { request, storage in
+            guard let key = FastVoiceTranscriptionStore.apiKey(for: .openai, storage: storage) else {
+                throw FastVoiceTranscriptionRegistryError.missingCredentials(.openai)
+            }
+            return OpenAIRealtimeTranscriptionSession(
+                apiKey: key,
+                request: request,
+                nearField: FastVoiceListeningRoute.isNearField(),
+                transportFactory: cloudTransportFactory
+            )
+        }
+        registry.register(.gemini) { request, storage in
+            guard let key = FastVoiceTranscriptionStore.apiKey(for: .gemini, storage: storage) else {
+                throw FastVoiceTranscriptionRegistryError.missingCredentials(.gemini)
+            }
+            return GeminiLiveTranscriptionSession(apiKey: key, request: request, transportFactory: cloudTransportFactory)
         }
         registry.register(.system) { request, _ in
             StrictOnDeviceSpeechSession(
@@ -1060,9 +1121,15 @@ final class FastVoiceTranscriptionRegistry {
 
     func makeSessionForCurrentSelection(
         request: FastVoiceTranscriptionRequest = FastVoiceTranscriptionRequest(),
-        storage: PokiStorage = .live
+        storage: PokiStorage = .live,
+        onDeviceOnly: Bool = false
     ) throws -> (session: FastVoiceTranscriptionSession, resolution: FastVoiceTranscriptionResolution) {
         let resolution = FastVoiceTranscriptionStore.resolveProvider(in: storage)
+        if onDeviceOnly, let chosen = resolution.effectiveProvider, chosen != .system {
+            // Never another cloud: only the iPhone's own recognizer stands in.
+            let session = try makeSession(for: .system, request: request, storage: storage)
+            return (session, .fallbackToSystem(requested: chosen, reason: .cloudFailed))
+        }
         switch resolution {
         case .use(let provider):
             let session = try makeSession(for: provider.providerKey, request: request, storage: storage)

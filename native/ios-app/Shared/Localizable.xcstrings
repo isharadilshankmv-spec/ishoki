@@ -1,6 +1,470 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ ended the connection. Connecting again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 断开了连接，正在重新连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 中斷了連線，正在重新連線。"
+          }
+        }
+      }
+    },
+    "I didn't need to change anything.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不用做任何改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不用做任何改動。"
+          }
+        }
+      }
+    },
+    "I sent it, but couldn't check that it worked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经发出，但没能确认是否成功。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已經送出，但沒能確認是否成功。"
+          }
+        }
+      }
+    },
+    "%@, but I couldn't check that it worked.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，但没能确认是否成功。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，但沒能確認是否成功。"
+          }
+        }
+      }
+    },
+    "tapped %lld buttons": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点了 %lld 个按钮"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點了 %lld 個按鈕"
+          }
+        }
+      }
+    },
+    "opened %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开了%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開了%@"
+          }
+        }
+      }
+    },
+    "opened the app": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开了应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開了 App"
+          }
+        }
+      }
+    },
+    "opened Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开了设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打開了設定"
+          }
+        }
+      }
+    },
+    "tapped “%@”": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点了“%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點了「%@」"
+          }
+        }
+      }
+    },
+    "tapped a button": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点了一个按钮"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點了一個按鈕"
+          }
+        }
+      }
+    },
+    "typed the text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入了文字"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入了文字"
+          }
+        }
+      }
+    },
+    "pressed a key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按了一个键"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按了一個鍵"
+          }
+        }
+      }
+    },
+    "scrolled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滚动了页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捲動了頁面"
+          }
+        }
+      }
+    },
+    "went back": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回了上一页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回了上一頁"
+          }
+        }
+      }
+    },
+    "went to the Home Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到了主屏幕"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到了主螢幕"
+          }
+        }
+      }
+    },
+    "%@ did not accept the key. Check the %@ key in Settings › Models.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 不接受这个密钥。请在“设置 › 模型”中检查 %2$@ 密钥。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 不接受這個金鑰。請在「設定 › 模型」中檢查 %2$@ 金鑰。"
+          }
+        }
+      }
+    },
+    "%@ transcription did not start. Check the connection and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 转写没有启动。请检查网络后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 轉寫沒有啟動。請檢查網路後再試一次。"
+          }
+        }
+      }
+    },
+    "%@ transcription stopped: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 转写已停止：%2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 轉寫已停止：%2$@"
+          }
+        }
+      }
+    },
+    "Add an OpenAI key in Settings › Models or switch to On-Device Dictation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“设置 › 模型”中添加 OpenAI 密钥，或切换为系统本地听写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在「設定 › 模型」中加入 OpenAI 金鑰，或切換為系統本機聽寫。"
+          }
+        }
+      }
+    },
+    "Add a Gemini key in Settings › Models or switch to On-Device Dictation.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“设置 › 模型”中添加 Gemini 密钥，或切换为系统本地听写。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在「設定 › 模型」中加入 Gemini 金鑰，或切換為系統本機聽寫。"
+          }
+        }
+      }
+    },
+    "From Models": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自“模型”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自「模型」"
+          }
+        }
+      }
+    },
+    "Add in Models": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去“模型”添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到「模型」加入"
+          }
+        }
+      }
+    },
+    "Ishoki First Over Music": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放音乐时先叫 Ishoki"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放音樂時先叫 Ishoki"
+          }
+        }
+      }
+    },
+    "Hands-Free": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免提"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免持"
+          }
+        }
+      }
+    },
+    "Hands-Free Talk": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免提对话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免持對話"
+          }
+        }
+      }
+    },
+    "Listen Over Music": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放音乐时也聆听"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "播放音樂時也聆聽"
+          }
+        }
+      }
+    },
+    "Fast Voice Speaks Results": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "极速模式播报结果"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "極速模式播報結果"
+          }
+        }
+      }
+    },
+    "Microphone Mode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麥克風模式"
+          }
+        }
+      }
+    },
+    "Hands-free, Ishoki listens by itself: pause and it acts on what you said, then it listens again, until you say goodbye (over music, “goodbye Ishoki”), stop listening or close the app (only the voice stops). Over music, the music keeps playing, dips while you speak, and your voice is picked out of it; noise and other voices are not taken as requests. With Ishoki First Over Music, only what starts with “Ishoki” counts while music or a video plays. For the cleanest result choose Voice Isolation in Microphone Mode while Ishoki is listening. Fast Voice taps the screen and says what it did, or why not; with Headless Mode on, Ishoki talks with Standard Voice instead. Siri: “Turn on Ishoki”, “Turn off Ishoki”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免提时，Ishoki 会自己听：你停顿后，它就照你说的去做，然后继续听，直到你说“goodbye”（放音乐时说“goodbye Ishoki”）、“stop listening”或“close the app”（只停止语音）。放音乐时，音乐照常播放，你说话时稍微变小，并从中分辨出你的声音；噪音和别人的声音不会被当成指令。打开“放音乐时先叫 Ishoki”后，播放音乐或视频期间，只有以“Ishoki”开头的话才算数。想要最清楚的效果，请在 Ishoki 聆听时把麦克风模式设为“语音突显”。语音交互（极速）会操作屏幕，并说出它做了什么，或为什么没做成；打开无界面模式后，Ishoki 改用语音交互与你交谈。Siri：“Turn on Ishoki”“Turn off Ishoki”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免持時，Ishoki 會自己聽：你停頓後，它就照你說的去做，然後繼續聽，直到你說「goodbye」（播放音樂時說「goodbye Ishoki」）、「stop listening」或「close the app」（只停止語音）。播放音樂時，音樂照常播放，你說話時稍微變小，並從中分辨出你的聲音；雜音和別人的聲音不會被當成指令。開啟「播放音樂時先叫 Ishoki」後，播放音樂或影片期間，只有以「Ishoki」開頭的話才算數。想要最清楚的效果，請在 Ishoki 聆聽時把麥克風模式設為「語音突顯」。語音互動（極速）會操作螢幕，並說出它做了什麼，或為什麼沒做成；開啟無介面模式後，Ishoki 改用語音互動與你交談。Siri：「Turn on Ishoki」「Turn off Ishoki」。"
+          }
+        }
+      }
+    },
     "Pass screen text or a screenshot to Save Screen to History.": {
       "localizations": {
         "zh-Hans": {

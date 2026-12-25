@@ -478,6 +478,8 @@ final class FastVoiceTranscriber {
     enum Backend: Equatable, Sendable {
         case soniox
         case bailian
+        case openai
+        case gemini
         case system
         case custom(String)
 
@@ -487,12 +489,29 @@ final class FastVoiceTranscriber {
                 self = .soniox
             case .bailian:
                 self = .bailian
+            case .openai:
+                self = .openai
+            case .gemini:
+                self = .gemini
             case .system:
                 self = .system
             default:
                 self = .custom(providerKey.rawValue)
             }
         }
+
+        /// It keeps the audio heard while it connects, so the microphone can start first.
+        var buffersWhileConnecting: Bool {
+            switch self {
+            case .soniox, .openai, .gemini: true
+            case .bailian, .system, .custom: false
+            }
+        }
+    }
+
+    /// Whether the audio heard after this request ended can be handed to the next one.
+    var carriesTrailingAudio: Bool {
+        backend == .soniox || delegatedSession is FastVoiceTrailingAudio
     }
 
     private let delegatedSession: FastVoiceTranscriptionSession?
@@ -617,6 +636,7 @@ final class FastVoiceTranscriber {
         sampleRate: Double = FastVoiceAudio.sampleRate,
         languageHints: [String]? = nil,
         locale: Locale = .current,
+        onDeviceOnly: Bool = false,
         onPartial: @escaping @MainActor (String) -> Void,
         onFinal: @escaping @MainActor (String) -> Void,
         onError: @escaping @MainActor (Error) -> Void
@@ -629,7 +649,8 @@ final class FastVoiceTranscriber {
         )
         let (session, resolution) = try activeRegistry.makeSessionForCurrentSelection(
             request: request,
-            storage: storage
+            storage: storage,
+            onDeviceOnly: onDeviceOnly
         )
         let transcriber = FastVoiceTranscriber(
             session: session,
@@ -713,7 +734,7 @@ final class FastVoiceTranscriber {
             try await startSoniox()
         case .system:
             try await startSystem()
-        case .bailian, .custom:
+        case .bailian, .openai, .gemini, .custom:
             throw FastVoiceTranscriberError.invalidEndpoint
         }
     }
@@ -743,7 +764,7 @@ final class FastVoiceTranscriber {
             } else {
                 bufferPreConnectPCM(pcm)
             }
-        case .bailian, .custom:
+        case .bailian, .openai, .gemini, .custom:
             break
         }
     }
@@ -771,7 +792,7 @@ final class FastVoiceTranscriber {
             } else {
                 pendingOutbound.append(.finalize)
             }
-        case .bailian, .custom:
+        case .bailian, .openai, .gemini, .custom:
             break
         }
     }
@@ -789,7 +810,7 @@ final class FastVoiceTranscriber {
     /// Only the synchronous final callback can transfer audio to the next turn of this session.
     func takeNextUtterancePCM() -> Data? {
         guard emittedFinal, !cancelled else { return nil }
-        if let session = delegatedSession as? FastVoiceSonioxSession {
+        if let session = delegatedSession as? FastVoiceTrailingAudio {
             return session.takeNextUtterancePCM()
         }
         defer { nextUtterancePCM = nil }

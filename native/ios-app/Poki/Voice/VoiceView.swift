@@ -13,6 +13,7 @@ struct VoiceView: View {
     @State private var handsFree = VoiceHandsFree.isOn()
     @State private var overMusic = VoiceHandsFree.listensOverMusic()
     @State private var fastSpeaks = VoiceHandsFree.fastVoiceSpeaks()
+    @State private var needsName = VoiceHandsFree.needsNameOverOtherAudio()
     @State private var microphoneMode = VoiceHandsFree.microphoneModeName
 
     private var voice: VoiceModel { app.voice }
@@ -72,6 +73,7 @@ struct VoiceView: View {
             handsFree = VoiceHandsFree.isOn(in: app.storage)
             overMusic = VoiceHandsFree.listensOverMusic(in: app.storage)
             fastSpeaks = VoiceHandsFree.fastVoiceSpeaks(in: app.storage)
+            needsName = VoiceHandsFree.needsNameOverOtherAudio(in: app.storage)
             microphoneMode = VoiceHandsFree.microphoneModeName
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -181,6 +183,11 @@ struct VoiceView: View {
                     .onChange(of: overMusic) { _, on in VoiceHandsFree.setListensOverMusic(on, in: app.storage) }
                     .accessibilityIdentifier("voice.overMusic")
                 VoiceRowDivider()
+                Toggle(isOn: $needsName) { SettingsLabel("Ishoki First Over Music", systemImage: "person.wave.2") }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .onChange(of: needsName) { _, on in VoiceHandsFree.setNeedsNameOverOtherAudio(on, in: app.storage) }
+                    .accessibilityIdentifier("voice.needsNameOverOtherAudio")
+                VoiceRowDivider()
                 Toggle(isOn: $fastSpeaks) { SettingsLabel("Fast Voice Speaks Results", systemImage: "speaker.wave.2") }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .onChange(of: fastSpeaks) { _, on in VoiceHandsFree.setFastVoiceSpeaks(on, in: app.storage) }
@@ -200,7 +207,7 @@ struct VoiceView: View {
                 .buttonStyle(PressedDimStyle())
                 .accessibilityIdentifier("voice.microphoneMode")
             }
-            Text("Hands-free, Ishoki listens by itself: pause and it acts on what you said, then it listens again, until you say goodbye, stop listening or close the app (only the voice stops). Over music, the music keeps playing, dips while you speak, and your voice is picked out of it. For the cleanest result choose Voice Isolation in Microphone Mode while Ishoki is listening. Fast Voice taps the screen and says Done or why not; with Headless Mode on, Ishoki talks with Standard Voice instead. Siri: \u{201C}Turn on Ishoki\u{201D}, \u{201C}Turn off Ishoki\u{201D}.")
+            Text("Hands-free, Ishoki listens by itself: pause and it acts on what you said, then it listens again, until you say goodbye (over music, \u{201C}goodbye Ishoki\u{201D}), stop listening or close the app (only the voice stops). Over music, the music keeps playing, dips while you speak, and your voice is picked out of it; noise and other voices are not taken as requests. With Ishoki First Over Music, only what starts with \u{201C}Ishoki\u{201D} counts while music or a video plays. For the cleanest result choose Voice Isolation in Microphone Mode while Ishoki is listening. Fast Voice taps the screen and says what it did, or why not; with Headless Mode on, Ishoki talks with Standard Voice instead. Siri: \u{201C}Turn on Ishoki\u{201D}, \u{201C}Turn off Ishoki\u{201D}.")
                 .font(.allo(.footnote))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 14)

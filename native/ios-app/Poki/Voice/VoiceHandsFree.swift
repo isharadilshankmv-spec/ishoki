@@ -31,14 +31,28 @@ enum VoiceHandsFree {
 
     static let fastVoiceSpeaksKey = "voice.fastVoiceSpeaks.enabled"
 
-    /// Fast Voice says what came of each request ("Done.", or why not), on unless turned off (the owner,
-    /// Dec 24 2026: "fast voice ... does things, but it doesn't really talk to me").
+    /// Fast Voice says what came of each request (what it did, such as "Opened YouTube and tapped
+    /// “Search”.", or why not), on unless turned off (the owner, Dec 24 2026: "fast voice ... does
+    /// things, but it doesn't really talk to me"; Dec 25: "instead of done, say what happened").
     static func fastVoiceSpeaks(in storage: PokiStorage = .live) -> Bool {
         storage.defaults.object(forKey: fastVoiceSpeaksKey) as? Bool ?? true
     }
 
     static func setFastVoiceSpeaks(_ on: Bool, in storage: PokiStorage = .live) {
         storage.defaults.set(on, forKey: fastVoiceSpeaksKey)
+    }
+
+    static let needsNameKey = "voice.needsNameOverOtherAudio.enabled"
+
+    /// While music, a video or a podcast plays on the iPhone, Fast Voice acts only on what starts with
+    /// "Ishoki", so the voices in a video are left alone (the owner, Dec 25 2026: "listen to my voice
+    /// only when there's noises around me"). Stop requests always count. Off unless turned on.
+    static func needsNameOverOtherAudio(in storage: PokiStorage = .live) -> Bool {
+        storage.defaults.object(forKey: needsNameKey) as? Bool ?? false
+    }
+
+    static func setNeedsNameOverOtherAudio(_ on: Bool, in storage: PokiStorage = .live) {
+        storage.defaults.set(on, forKey: needsNameKey)
     }
 
     /// What Fast Voice says for a request that could not be done: the first sentence of the reason, short.

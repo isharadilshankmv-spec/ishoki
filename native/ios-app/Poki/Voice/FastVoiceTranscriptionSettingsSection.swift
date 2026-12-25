@@ -38,9 +38,14 @@ struct FastVoiceTranscriptionSettingsSection: View {
             } else {
                 if provider == .bailian { bailianRows }
                 VoiceRowDivider()
-                // A draft belongs only to the provider for which the user typed it.
-                TranscriptionKeyRow(provider: provider, storage: storage, hasKey: hasKey, keyChanged: refresh)
-                    .id(provider)
+                if provider.modelProvider != nil {
+                    // OpenAI and Gemini hear with the key saved in Models: nothing to type here.
+                    ModelsKeyRow(provider: provider, hasKey: hasKey)
+                } else {
+                    // A draft belongs only to the provider for which the user typed it.
+                    TranscriptionKeyRow(provider: provider, storage: storage, hasKey: hasKey, keyChanged: refresh)
+                        .id(provider)
+                }
             }
         }
         .sheet(isPresented: $choosingProvider) { providerChoices }
@@ -54,6 +59,8 @@ struct FastVoiceTranscriptionSettingsSection: View {
         switch choice {
         case .soniox: Text(verbatim: choice.displayName)
         case .bailian: Text("Bailian")
+        case .openai: Text(verbatim: "OpenAI")
+        case .gemini: Text(verbatim: "Gemini")
         case .system: Text("System Dictation")
         }
     }
@@ -145,6 +152,28 @@ struct FastVoiceTranscriptionSettingsSection: View {
         case .recognizerUnavailable, .onDeviceRecognitionUnsupported:
             AppLocalization.text(LocalizedStringResource("On-Device Model Unavailable"))
         }
+    }
+}
+
+/// OpenAI and Gemini transcription use the key saved in Settings › Models, shown here only as saved or
+/// missing (the owner, Dec 25 2026: "enable Gemini and OpenAI for those like fast transcribing").
+private struct ModelsKeyRow: View {
+    let provider: FastVoiceTranscriptionProviderID
+    let hasKey: Bool
+
+    var body: some View {
+        VoiceSettingsRow(title: Text("Key"), symbol: "key", warns: !hasKey) {
+            if hasKey {
+                HStack(spacing: 5) {
+                    Circle().fill(Tint.green).frame(width: 7, height: 7)
+                    Text("From Models").font(.allo(.footnote, .semibold))
+                }
+            } else {
+                VoiceWarning(title: "Add in Models")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("voice.fast.\(provider.rawValue).modelsKey")
     }
 }
 

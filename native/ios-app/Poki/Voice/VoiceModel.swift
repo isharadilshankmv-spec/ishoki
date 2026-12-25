@@ -586,6 +586,14 @@ final class VoiceModel {
     private var fastVoiceConnectTask: Task<Void, Never>?
     private var fastVoiceProviderName = "unknown"
     private var fastVoiceConnectionState = "idle"
+    /// The cloud transcription failed for good in this talk: the rest of it listens on the iPhone.
+    @ObservationIgnored private var fastVoiceOnDeviceOnly = false
+    /// Cloud transcription failures in a row in this talk; anything heard resets it.
+    @ObservationIgnored private var fastVoiceCloudFailures = 0
+    /// What is around the owner, for tests; nil reads the iPhone's audio session (FastVoiceHeard).
+    @ObservationIgnored var fastVoiceSurroundingsOverride: (@MainActor () -> FastVoiceSurroundings)?
+    /// The sentence Fast Voice says at the end of a request, for tests (FastVoiceSpokenResult).
+    @ObservationIgnored var onFastVoiceSpoken: (@MainActor (String) -> Void)?
     private(set) var fastVoiceCaptureFailure: String?
     private var fastVoiceSessionStart: TimeInterval = 0
     private var fastTranscriptionStart: TimeInterval = 0
@@ -6076,6 +6084,8 @@ extension VoiceModel {
 
         fastVoiceConnectionState = "idle"
         fastVoiceProviderName = "unknown"
+        fastVoiceOnDeviceOnly = false
+        fastVoiceCloudFailures = 0
         let audio = fastVoiceAudioFactory?() ?? FastVoiceAudio()
         if microphone {
             let allowed = await audio.requestRecordingAccess()
@@ -6219,13 +6229,37 @@ extension VoiceModel {
         }
 
         do {
-            let transcriber = try makeFastVoiceTranscriber(session: number, turn: initialTurn)
+            var transcriber = try makeFastVoiceTranscriber(session: number, turn: initialTurn)
             localTranscriber = transcriber
             fastVoiceTranscriber = transcriber
-            // Soniox buffers PCM during the handshake. Do not spend the recording grant waiting for it.
-            let captureEarly = microphone && transcriber.backend == .soniox
+            // Soniox, OpenAI and Gemini buffer PCM during the handshake. Do not spend the recording grant
+            // waiting for it.
+            let captureEarly = microphone && transcriber.backend.buffersWhileConnecting
             if captureEarly, !(await startCapture()) { return nil }
-            try await connectFastVoiceTranscriber(transcriber)
+            do {
+                try await connectFastVoiceTranscriber(transcriber)
+            } catch {
+                // A cloud transcription that cannot start (no signal, a refused key) leaves the talk to
+                // the iPhone's own recognizer instead of ending it before it began.
+                guard session == number, fastVoiceSession == number, !Task.isCancelled,
+                      mayListenOnDevice(after: error, backend: transcriber.backend) else { throw error }
+                let cloudError = error
+                let cloudProvider = fastVoiceProviderName
+                log.add("voice", "fast transcription provider=\(cloudProvider) could not start code=\(Self.transcriptionErrorCode(error)); listening on the iPhone")
+                transcriber.cancel()
+                fastVoiceOnDeviceOnly = true
+                do {
+                    transcriber = try makeFastVoiceTranscriber(session: number, turn: initialTurn)
+                    localTranscriber = transcriber
+                    fastVoiceTranscriber = transcriber
+                    try await connectFastVoiceTranscriber(transcriber)
+                } catch {
+                    log.add("voice", "fast transcription on-device fallback could not start code=\(Self.transcriptionErrorCode(error))")
+                    // The failure names the cloud service that failed first, not the iPhone's recognizer.
+                    fastVoiceProviderName = cloudProvider
+                    throw cloudError
+                }
+            }
             guard session == number, fastVoiceSession == number, !Task.isCancelled else {
                 cleanupLocalSession()
                 return nil
@@ -6323,6 +6357,7 @@ extension VoiceModel {
         let configured = try FastVoiceTranscriber.makeConfigured(
             storage: storage,
             registry: fastVoiceTranscriptionRegistry,
+            onDeviceOnly: fastVoiceOnDeviceOnly,
             onPartial: { [weak self] partial in self?.handleFastVoicePartial(partial, session: number, turn: turn) },
             onFinal: { [weak self] finalText in self?.handleFastVoiceFinal(finalText, session: number, turn: turn) },
             onError: { [weak self] error in self?.handleFastVoiceError(error, session: number, turn: turn) }
@@ -6363,10 +6398,6 @@ extension VoiceModel {
         guard trimmedPartial.rangeOfCharacter(from: .alphanumerics) != nil else { return }
         // Its own spoken result coming back is not the owner: it stops nothing and shows nothing.
         if fastVoiceSpeech.isEcho(trimmedPartial) { return }
-        // The owner speaking: Ishoki stops talking.
-        fastVoiceSpeech.stop()
-        interruptFastVoiceAction(source: "partial")
-        fastVoiceLiveCaption = trimmedPartial
         if fastVoiceTurnPartials.last != trimmedPartial {
             fastVoiceTurnPartialCount += 1
             fastVoiceTurnPartials.append(trimmedPartial)
@@ -6381,6 +6412,17 @@ extension VoiceModel {
             fastVoiceFirstPartialMs = partialMs
             log.add("voice", "fast transcription first_partial_ms=\(partialMs)")
         }
+        // Noise, music, a video or someone else talking neither stops Ishoki talking nor cancels what it
+        // is doing (FastVoiceHeard); only words that sound like a request from the owner do. Before,
+        // a single "Letf" from the noise cancelled the request that was running.
+        if fastVoiceUsesMicrophone,
+           FastVoiceHeard.judge(trimmedPartial, surroundings: fastVoiceSurroundings()) != .request {
+            return
+        }
+        // The owner speaking: Ishoki stops talking.
+        fastVoiceSpeech.stop()
+        interruptFastVoiceAction(source: "partial")
+        fastVoiceLiveCaption = trimmedPartial
         // Keep any in-flight prewarm running without cancelling it on each new partial token;
         // FastVoiceActions.prewarm deduplicates and skips screen-independent app-launch prefixes.
         guard fastVoicePrewarmTask == nil, !Self.isFastVoiceStop(trimmedPartial),
@@ -6407,16 +6449,29 @@ extension VoiceModel {
             startNextFastVoiceTranscription(session: number)
             return
         }
+        // The transcription works: an earlier dropped connection is forgotten.
+        fastVoiceCloudFailures = 0
         // Its own spoken result coming back through the microphone is not a request.
         if fastVoiceSpeech.isEcho(cleaned) {
             log.add("voice", "fast voice: dropped its own spoken words")
             startNextFastVoiceTranscription(session: number)
             return
         }
+        let surroundings = fastVoiceUsesMicrophone ? fastVoiceSurroundings() : FastVoiceSurroundings.quiet
         // "Goodbye", "stop listening", "close the app" on their own: the talk ends, Ishoki stays open.
-        if VoiceEndTalk.isEndRequest(cleaned, ishokiAskedQuestion: false) {
+        // While music or a video plays a bare "bye" may be the video's, so then only "stop listening"
+        // and the like, or a goodbye said to Ishoki by name, end it.
+        if VoiceEndTalk.isEndRequest(cleaned, ishokiAskedQuestion: surroundings.otherAudioPlaying) {
             log.add("voice", "fast voice: the owner ended the talk by voice")
             if let onOwnerEndedTalk { onOwnerEndedTalk() } else { stop(ifOwningSession: number) }
+            return
+        }
+        // Noise, music, a video or someone else talking is not a request (FastVoiceHeard): Ishoki keeps
+        // listening without a word, and whatever it is doing goes on. Only the reason is logged.
+        if fastVoiceUsesMicrophone, case .ignore(let why) = FastVoiceHeard.judge(cleaned, surroundings: surroundings) {
+            log.add("voice", "fast voice: left alone what it heard (\(why)) otherAudio=\(surroundings.otherAudioPlaying) handsFree=\(surroundings.handsFreeRoute) needsName=\(surroundings.needsName)")
+            if fastVoiceExecutingTurn == nil { fastVoiceLiveCaption = nil }
+            startNextFastVoiceTranscription(session: number)
             return
         }
         let wasExecuting = fastVoiceExecutingTurn != nil
@@ -6558,13 +6613,12 @@ extension VoiceModel {
                 } else {
                     self.fastVoiceLiveCaption = nil
                 }
-                // It says what came of it (VoiceHandsFree.fastVoiceSpeaks): "Done.", or why not.
-                if VoiceHandsFree.fastVoiceSpeaks(in: self.storage), !self.muted {
-                    if case .failed(let reason) = outcome {
-                        self.fastVoiceSpeech.say(VoiceHandsFree.spokenReason(reason))
-                    } else {
-                        self.fastVoiceSpeech.say(AppLocalization.text(LocalizedStringResource("Done.")))
-                    }
+                // It says what came of it (VoiceHandsFree.fastVoiceSpeaks): what it really did on the
+                // phone ("Opened YouTube and tapped “Search”."), or why not, never a bare "Done.".
+                if VoiceHandsFree.fastVoiceSpeaks(in: self.storage), !self.muted,
+                   let words = FastVoiceSpokenResult.sentence(for: outcome, report: actions.lastRunReport) {
+                    self.onFastVoiceSpoken?(words)
+                    self.fastVoiceSpeech.say(words)
                 }
                 self.fastVoiceStatus = .listening
                 self.phase = .listening
@@ -6599,7 +6653,7 @@ extension VoiceModel {
     private func startNextFastVoiceTranscription(session number: Int) {
         guard session == number, fastVoiceSession == number,
               let audio = fastVoiceAudio, !fastVoiceUsesMicrophone || audio.isRunning else { return }
-        let trailingPCM = fastVoiceUsesMicrophone && fastVoiceTranscriber?.backend == .soniox
+        let trailingPCM = fastVoiceUsesMicrophone && fastVoiceTranscriber?.carriesTrailingAudio == true
             ? fastVoiceTranscriber?.takeNextUtterancePCM() : nil
         retireFastVoiceTranscriber()
         fastVoiceTurn &+= 1
@@ -6614,7 +6668,7 @@ extension VoiceModel {
         }
 
         // Install synchronously so the next microphone callback reaches the provider's pre-connect buffer.
-        if next.backend == .soniox, let trailingPCM { next.append(trailingPCM) }
+        if next.backend.buffersWhileConnecting, let trailingPCM { next.append(trailingPCM) }
         fastVoiceTranscriber = next
         fastVoiceConnectTask = Task { @MainActor [weak self] in
             guard let self, self.fastVoiceTranscriber === next, !Task.isCancelled else { return }
@@ -6631,10 +6685,62 @@ extension VoiceModel {
         guard session == number,
               fastVoiceSession == number,
               fastVoiceTurn == turn,
-              fastVoiceTranscriber != nil else {
+              let backend = fastVoiceTranscriber?.backend else {
+            return
+        }
+        // A cloud transcription that drops (the car in a tunnel, a long quiet spell) does not end the
+        // talk: it connects again once, and failing again, or with a refused key, the rest of the talk
+        // listens on the iPhone (the owner, Dec 25 2026: "I really really don't want errors").
+        if fastVoiceUsesMicrophone, fastVoiceAudio?.isRunning == true, mayListenOnDevice(after: error, backend: backend) {
+            // The service closing a connection that ran its time (Gemini about every ten minutes) is not
+            // a failure: a new connection, and the cloud keeps listening.
+            if (error as? CloudTranscriptionError)?.isExpired == true {
+                log.add("voice", "fast transcription provider=\(fastVoiceProviderName) connection expired; connecting again")
+                startNextFastVoiceTranscription(session: number)
+                return
+            }
+            fastVoiceCloudFailures += 1
+            let code = Self.transcriptionErrorCode(error)
+            if fastVoiceCloudFailures >= 2 || Self.isCredentialFailure(error) {
+                fastVoiceOnDeviceOnly = true
+                log.add("voice", "fast transcription provider=\(fastVoiceProviderName) failed code=\(code) failures=\(fastVoiceCloudFailures); listening on the iPhone for the rest of the talk")
+            } else {
+                log.add("voice", "fast transcription provider=\(fastVoiceProviderName) failed code=\(code); connecting again")
+            }
+            startNextFastVoiceTranscription(session: number)
             return
         }
         finishFastVoiceSession(session: number, failure: fastVoiceFailure("transcription", error: error))
+    }
+
+    /// Whether a transcription failure can leave the talk to the iPhone's own recognizer: a cloud
+    /// provider chosen in Settings that failed by itself, not a test's own transcriber or a cancellation.
+    private func mayListenOnDevice(after error: Error, backend: FastVoiceTranscriber.Backend) -> Bool {
+        fastVoiceTranscriberFactory == nil && !fastVoiceOnDeviceOnly && backend != .system && !(error is CancellationError)
+    }
+
+    private static func isCredentialFailure(_ error: Error) -> Bool {
+        if let cloud = error as? CloudTranscriptionError, cloud.statusCode == 401 { return true }
+        if case .missingCredentials = error as? FastVoiceTranscriptionRegistryError { return true }
+        if case .upstream(let code, _) = error as? FastVoiceTranscriberError, code == 401 || code == 403 { return true }
+        return false
+    }
+
+    private static func transcriptionErrorCode(_ error: Error) -> String {
+        if case .upstream(let number, _) = error as? FastVoiceTranscriberError { return number.map(String.init) ?? "unknown" }
+        if let cloud = error as? CloudTranscriptionError { return cloud.statusCode.map(String.init) ?? (cloud.isExpired ? "expired" : "rejected") }
+        return String((error as NSError).code)
+    }
+
+    /// What is around the owner as Fast Voice hears them: other audio playing on the iPhone, a car's
+    /// or headset's microphone, and the owner's switch asking for "Ishoki" first over other audio.
+    private func fastVoiceSurroundings() -> FastVoiceSurroundings {
+        if let fastVoiceSurroundingsOverride { return fastVoiceSurroundingsOverride() }
+        return FastVoiceSurroundings(
+            otherAudioPlaying: VoiceAudioSessionPolicy.SessionAudioState.live().isOtherAudioPlaying,
+            handsFreeRoute: FastVoiceListeningRoute.isHandsFree(),
+            needsName: VoiceHandsFree.needsNameOverOtherAudio(in: storage)
+        )
     }
 
     private func handleFastVoiceAudioLifecycleEvent(

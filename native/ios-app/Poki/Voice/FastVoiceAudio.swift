@@ -146,15 +146,15 @@ final class SystemFastVoiceAudioSessionAdapter: FastVoiceAudioSessionAdapter {
         // Release any lingering WebRTC RTCAudioSession left active by a prior Standard Voice session
         // so VoiceProcessingIO cannot collide with AVAudioEngine or produce zero_input PCM.
         try VoiceLink.deactivateAudioSessionIfActive()
-        // Foreground Fast Voice does not need voice-chat echo cancellation or ducking. Over music
-        // (VoiceHandsFree) it mixes with the other audio instead of stopping it.
-        try session.setCategory(
-            .playAndRecord,
-            mode: .default,
-            options: VoiceHandsFree.listensOverMusic()
-                ? [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP]
-                : [.defaultToSpeaker, .allowBluetoothHFP]
-        )
+        // Over music (VoiceHandsFree) it mixes with the other audio instead of stopping it, in voice chat
+        // mode so voice processing (SystemFastVoiceAudioEngineAdapter) takes the music, a video on this
+        // iPhone and the noise out of what the microphone hears, as Dictation does. Without it, a YouTube
+        // video's sound came through as words and every request was cut off.
+        if VoiceHandsFree.listensOverMusic() {
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: VoiceHandsFree.overMusicOptions)
+        } else {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        }
         do {
             try session.setPreferredIOBufferDuration(0.02)
         } catch {
@@ -194,11 +194,15 @@ protocol FastVoiceAudioEngineAdapter: AnyObject {
     var configurationChangeSource: AnyObject? { get }
     func start(sampleRate: Double, onFailure: @escaping @MainActor (Error) -> Void, onPCM: @escaping @MainActor (Data) -> Void) throws
     func stop()
+    /// The next start listens without voice processing, as it gave silence on this route. False when
+    /// this capture was not using it, so there is nothing else to try.
+    func dropVoiceProcessing() -> Bool
 }
 
 extension FastVoiceAudioEngineAdapter {
     var hasSustainedSilence: Bool { false }
     var configurationChangeSource: AnyObject? { nil }
+    func dropVoiceProcessing() -> Bool { false }
 }
 
 @MainActor
@@ -220,6 +224,21 @@ final class SystemFastVoiceAudioEngineAdapter: FastVoiceAudioEngineAdapter {
     }
     var configurationChangeSource: AnyObject? { engine }
     private var tapInstalled = false
+    /// Voice processing kept the microphone from starting, or gave silence, on this capture.
+    private var voiceProcessingFailed = false
+    private var usingVoiceProcessing = false
+    private let wantsVoiceProcessing: @MainActor () -> Bool
+
+    init(wantsVoiceProcessing: @escaping @MainActor () -> Bool = { VoiceHandsFree.listensOverMusic() }) {
+        self.wantsVoiceProcessing = wantsVoiceProcessing
+    }
+
+    func dropVoiceProcessing() -> Bool {
+        guard usingVoiceProcessing, !voiceProcessingFailed else { return false }
+        voiceProcessingFailed = true
+        AppLog.shared.add("voice", "fast voice listens without voice processing from now on")
+        return true
+    }
 
     func start(sampleRate: Double, onFailure: @escaping @MainActor (Error) -> Void, onPCM: @escaping @MainActor (Data) -> Void) throws {
         stop()
@@ -227,6 +246,20 @@ final class SystemFastVoiceAudioEngineAdapter: FastVoiceAudioEngineAdapter {
         let engine = AVAudioEngine()
         self.engine = engine
         let input = engine.inputNode
+        // Echo and noise reduction, and Voice Isolation when the owner chose it in Control Center: the
+        // owner's voice comes through, music, a video on this iPhone and road noise much less. It is
+        // switched on before the format is read, as it changes the input's format.
+        var processed = false
+        if wantsVoiceProcessing(), !voiceProcessingFailed {
+            do {
+                if !input.isVoiceProcessingEnabled { try input.setVoiceProcessingEnabled(true) }
+                VoiceHandsFree.configureVoiceProcessing(input)
+                processed = true
+            } catch {
+                voiceProcessingFailed = true
+                AppLog.shared.add("voice", "fast voice voice processing unavailable code=\((error as NSError).code); listening without it")
+            }
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0,
               format.channelCount > 0,
@@ -242,10 +275,18 @@ final class SystemFastVoiceAudioEngineAdapter: FastVoiceAudioEngineAdapter {
             try engine.start()
             return
             #else
+            if processed {
+                // No usable format with voice processing on this route: once more without it.
+                AppLog.shared.add("voice", "fast voice voice processing gave no input format; trying without it")
+                voiceProcessingFailed = true
+                try? input.setVoiceProcessingEnabled(false)
+                return try start(sampleRate: sampleRate, onFailure: onFailure, onPCM: onPCM)
+            }
             throw VoiceSocketFailure.microphone
             #endif
         }
-        AppLog.shared.add("voice", "fast voice tap hardware=\(input.inputFormat(forBus: 0)) input=\(format) pcm=\(pcm)")
+        usingVoiceProcessing = processed
+        AppLog.shared.add("voice", "fast voice tap hardware=\(input.inputFormat(forBus: 0)) input=\(format) pcm=\(pcm) voiceProcessing=\(processed) micMode=\(VoiceHandsFree.microphoneModeName)")
         let tap = makeTap(format: format, pcm: pcm, converter: converter, fail: onFailure, deliver: onPCM)
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: tap)
         tapInstalled = true
@@ -254,6 +295,14 @@ final class SystemFastVoiceAudioEngineAdapter: FastVoiceAudioEngineAdapter {
             try engine.start()
         } catch {
             stop()
+            if processed {
+                // Voice processing can keep the microphone from starting (some Bluetooth routes): once
+                // more without it, so Fast Voice still listens.
+                AppLog.shared.add("voice", "fast voice microphone did not start with voice processing code=\((error as NSError).code); trying without it")
+                voiceProcessingFailed = true
+                try? input.setVoiceProcessingEnabled(false)
+                return try start(sampleRate: sampleRate, onFailure: onFailure, onPCM: onPCM)
+            }
             throw error
         }
     }
@@ -563,9 +612,16 @@ final class FastVoiceAudio {
                   let currentRoute = self.foregroundRoute(), currentRoute == self.expectedRecoveryRoute,
                   self.mayRestartEngine(self.sessionAdapter.currentSessionState())
             else { return }
-            guard !self.hasSustainedSilence else {
-                AppLog.shared.add("voice", "fast voice stopped after sustained zero input")
-                self.failCapture(VoiceSocketFailure.microphone)
+            if self.hasSustainedSilence {
+                // Voice processing can give pure silence on some routes: once more without it before
+                // giving up on the microphone.
+                guard self.engineAdapter.dropVoiceProcessing() else {
+                    AppLog.shared.add("voice", "fast voice stopped after sustained zero input")
+                    self.failCapture(VoiceSocketFailure.microphone)
+                    return
+                }
+                AppLog.shared.add("voice", "fast voice zero input with voice processing, rebuilding capture without it")
+                do { try self.startEngine() } catch { self.failCapture(error) }
                 return
             }
             // A foreground route can appear during Siri handoff. Reserve the retry for VoiceModel.

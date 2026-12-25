@@ -708,6 +708,16 @@ final class FastVoiceActions {
     /// from `decisionScreen` before execution (never guessed or backfilled from post-action screens).
     var onActionTargetResolved: (@MainActor (ActionTargetDiagnostic) -> Void)?
 
+    /// What the request now running, or the last one, really did on the phone, for what Fast Voice
+    /// says when it ends (FastVoiceSpokenResult). Only safe labels, never typed text.
+    private(set) var lastRunReport = FastVoiceRunReport()
+    private var reportGeneration: UInt64?
+
+    private func noteStep(_ step: FastVoiceStep, generation: UInt64) {
+        guard reportGeneration == generation else { return }
+        lastRunReport.add(step)
+    }
+
     private static func decisionTarget(_ action: JSON, screen: PokiCore.ToolAnswer) -> String {
         let bundle = launchBundleID(in: action) ?? screen.readApp ?? ""
         let app = KnownApps.find(bundle)?.english.replacingOccurrences(of: " ", with: "_") ?? "unknown"
@@ -1087,6 +1097,8 @@ final class FastVoiceActions {
         let opCancel = PhoneOperationCancellation()
         activeRunGeneration = myGeneration
         activeOperationCancel = opCancel
+        lastRunReport = FastVoiceRunReport()
+        reportGeneration = myGeneration
         defer {
             if activeRunGeneration == myGeneration {
                 activeRunGeneration = nil
@@ -1126,6 +1138,9 @@ final class FastVoiceActions {
                 action, kind: "launch", needsScreen: true, generation: myGeneration, opCancel: opCancel, onEvent: onEvent
             ) {
             case .terminal(let outcome):
+                if outcome == .dispatched {
+                    noteStep(FastVoiceSpokenResult.step(kind: "launch", action: action), generation: myGeneration)
+                }
                 if outcome != .cancelled {
                     let forceRedact = Self.requiresSensitiveDiagnosticRedaction(
                         outcome: outcome,
@@ -1136,6 +1151,7 @@ final class FastVoiceActions {
                 }
                 return outcome
             case .sent(let screen):
+                noteStep(FastVoiceSpokenResult.step(kind: "launch", action: action), generation: myGeneration)
                 initialScreen = screen
                 initialCompletedActions = ["launch \(bundleID)"]
                 initialLaunchedApp = (bundleID: bundleID, remainingGoal: leading.remainingGoal)
@@ -1167,6 +1183,8 @@ final class FastVoiceActions {
                 goal: goal,
                 remainingGoal: initialLaunchedApp?.remainingGoal
             )
+        // A private request (a payment, a password, a refusal) is said without its buttons' labels.
+        if forceRedactTurn, reportGeneration == myGeneration { lastRunReport.sensitive = true }
         for targetDiag in loopResult.actionTargets {
             let finalized = forceRedactTurn ? targetDiag.redactedForSafetyRefusal() : targetDiag
             onActionTargetResolved?(finalized)
@@ -1223,6 +1241,7 @@ final class FastVoiceActions {
             let opened = await openLink(url)
             guard isCurrentRun(generation, opCancel: opCancel) else { return .cancelled }
             guard opened else { return Self.actionFailure("launch") }
+            noteStep(FastVoiceStep(.settings), generation: generation)
             let openedAt = uptime()
             onEvent(.stateChanged(isTyping: false))
             onEvent(.inputCommitted(isTyping: false, completedAtUptime: openedAt))
@@ -1243,8 +1262,12 @@ final class FastVoiceActions {
         switch await performDirectAction(
             input, kind: kind, needsScreen: false, generation: generation, opCancel: opCancel, onEvent: onEvent
         ) {
-        case .terminal(let outcome): return outcome
-        case .sent: return .completed
+        case .terminal(let outcome):
+            if outcome == .dispatched { noteStep(FastVoiceSpokenResult.step(kind: kind, action: input), generation: generation) }
+            return outcome
+        case .sent:
+            noteStep(FastVoiceSpokenResult.step(kind: kind, action: input), generation: generation)
+            return .completed
         }
     }
 
@@ -1553,9 +1576,10 @@ final class FastVoiceActions {
 
                 case .line(let parsed):
                     switch parsed {
-                    case .done:
+                    case .done(_, let summary):
                         stopStreamNow()
                         record("done")
+                        if reportGeneration == generation { lastRunReport.summary = summary }
                         lastCompletedTurnApp = latestScreen.readApp
                         return dispatchedSameScreen ? .dispatched : .completed
 
@@ -1662,6 +1686,10 @@ final class FastVoiceActions {
                         if completedActions.count > 12 {
                             completedActions.removeFirst(completedActions.count - 12)
                         }
+                        noteStep(
+                            FastVoiceSpokenResult.step(kind: kind, action: resolvedAction, recordedAction: recordedAction),
+                            generation: generation
+                        )
                         if !isWaitOnly, Self.hasConfirmedDeviceInput(answer) {
                             onEvent(.inputCommitted(isTyping: isTyping, completedAtUptime: answer.actionFinishedUptime))
                             guard isCurrentRun(generation, opCancel: opCancel) else { return .cancelled }
