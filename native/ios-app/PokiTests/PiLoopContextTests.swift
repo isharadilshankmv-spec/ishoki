@@ -233,6 +233,13 @@ final class PiLoopContextTests: XCTestCase {
     }
 
     func testDeepSeekReplayKeepsEarlierToolCallAndSchemasByteIdentical() async throws {
+        // Ishoki leaves screen tools out while headless; this replay needs `look` offered.
+        let screen = UserDefaults.standard.object(forKey: ScreenControl.key)
+        defer {
+            if let screen { UserDefaults.standard.set(screen, forKey: ScreenControl.key) } else { UserDefaults.standard.removeObject(forKey: ScreenControl.key) }
+        }
+        ScreenControl.set(true)
+        XCTAssertTrue(ScreenControl.allowed, "look must be offered for this replay test (a headless task count leaked from another test?)")
         let account = "model-key.deepseek"
         let priorKey = try Keychain.read(account)
         defer {

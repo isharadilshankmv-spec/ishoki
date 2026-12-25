@@ -346,7 +346,7 @@ final class BrowserGuardTests: XCTestCase {
             ("<input type='number' autocomplete='cc-csc'>", "937482"),
             ("<input autocomplete='cc-exp'>", "12/2039"),
             ("<input autocomplete='cc-exp-month'>", "fake-month-09"),
-            ("<input autocomplete='cc-exp-year'>", "2038"),
+            ("<input autocomplete='cc-exp-year'>", "fake-year-2038"),
             ("<input name='passportNumber'>", "FAKE-PASSPORT-821"),
             ("<input aria-label='身份证号码'>", "FAKE-ID-624"),
             ("<input name='verificationCode'>", "842617"),

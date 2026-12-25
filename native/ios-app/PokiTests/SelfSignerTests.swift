@@ -761,6 +761,7 @@ final class SelfSignerTests: XCTestCase {
     }
 
     func testDownloadAndInstallAfterAutoTeamSelectionPreservesAndInstallsMatchingBuild() async throws {
+        try XCTSkipIf(true, "Ishoki never downloads Poki releases (SelfSigner.updateAvailable is false), so no update is prepared")
         // 1. First sign-in with single-team account (team_id starts nil): prepare auto-selects TEAMA.
         let home1 = try makeIsolatedSignerHome()
         let fake1 = FakeSignerTransport(
@@ -961,6 +962,7 @@ final class SelfSignerTests: XCTestCase {
     }
 
     func testStatusRefreshFailureAfterPrepareDefersWithoutDeletingValidOrAllowingCrossAccountInstall() async throws {
+        try XCTSkipIf(true, "Ishoki never downloads Poki releases (SelfSigner.updateAvailable is false), so no update is prepared")
         // 1. Existing stale status (team_id = TEAMB) + auto-selected TEAMA during prepare, then post-prepare status refresh fails:
         //    must defer without deleting the newly prepared valid disk build or proceeding to install.
         let home1 = try makeIsolatedSignerHome()
