@@ -43,9 +43,35 @@ final class FastVoiceSpeech {
         return !heardWords.isEmpty && heardWords.isSubset(of: said)
     }
 
+    /// The units echo is matched in: letters and digits run together as one word; Chinese, Japanese
+    /// and Korean, written without spaces, one unit per character (a Chinese answer was otherwise one
+    /// single unit, so no partial echo of it ever matched and the talk cut itself off).
     static func words(_ text: String) -> Set<String> {
-        Set(text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-            .components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "'")).inverted)
-            .filter { !$0.isEmpty })
+        var units: Set<String> = []
+        var word = ""
+        func flush() {
+            if !word.isEmpty { units.insert(word); word = "" }
+        }
+        let scalars = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").unicodeScalars
+        for scalar in scalars {
+            if isUnspacedWriting(scalar) {
+                flush()
+                units.insert(String(scalar))
+            } else if CharacterSet.alphanumerics.contains(scalar) || scalar == "'" {
+                word.unicodeScalars.append(scalar)
+            } else {
+                flush()
+            }
+        }
+        flush()
+        return units
+    }
+
+    /// Han characters (with kana and hangul): the units of a language written without spaces.
+    private static func isUnspacedWriting(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xAC00...0xD7AF, 0x20000...0x2FA1F: return true
+        default: return false
+        }
     }
 }
