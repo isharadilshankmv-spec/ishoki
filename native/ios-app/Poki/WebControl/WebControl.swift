@@ -197,7 +197,20 @@ final class WebControl {
         // The owner's own diagnostics request from the relay (never a bot's task): the voice settings and
         // the recent log come back as the task's events, so a voice problem can be seen without the phone
         // in hand. Nothing is run and nothing is changed. The log holds no keys or typed text (AppLog).
-        let ownerDiagnostics = task.trimmingCharacters(in: .whitespacesAndNewlines) == Self.diagnosticsTask && !ScreenControl.isBotTask(task)
+        // The owner's native control tests: "ishoki:native-test" (probe, screenshot, Home, screenshot)
+        // and "ishoki:native {json}" (one request). Never a bot's task.
+        let trimmedTask = task.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !ScreenControl.isBotTask(task), trimmedTask == "ishoki:native-test" || trimmedTask.hasPrefix("ishoki:native ") {
+            let answer: String
+            if trimmedTask == "ishoki:native-test" {
+                answer = (await NativeControl.selfTest(app: app)).joined(separator: "\n")
+            } else {
+                answer = await NativeControl.ownerRequest(String(trimmedTask.dropFirst("ishoki:native ".count)), app: app)
+            }
+            await report(id, saved, ["type": "status", "status": answer.contains("FAIL") ? "failed" : "done", "text": String(answer.prefix(3900))])
+            return
+        }
+        let ownerDiagnostics = trimmedTask == Self.diagnosticsTask && !ScreenControl.isBotTask(task)
         if ownerDiagnostics || Self.isBotDoctor(task) {
             AppLog.shared.add("web", ownerDiagnostics ? "diagnostics sent to Web Control" : "doctor answered for a bot")
             let parts = Self.diagnosticsParts(app: app, includeLog: ownerDiagnostics)

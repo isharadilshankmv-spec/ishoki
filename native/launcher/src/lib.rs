@@ -2,6 +2,7 @@
 //! the phone with itself. A C ABI for the Poki app (include/poki_launcher.h); docs/ios-core.md §3.
 
 pub mod ax;
+pub mod control;
 pub mod ddi;
 pub mod device;
 pub mod history;
@@ -287,6 +288,26 @@ pub unsafe extern "C" fn poki_history_call(request_json: *const c_char, cb: Even
         };
         callback.call(&event);
     });
+    0
+}
+
+/// Native control (control.rs): touches, keys, buttons, screenshots and app launches through
+/// CoreDevice on the launcher's own tunnel, with no XCTest session. Events: exactly one
+/// {"event":"result","ok":true,"value":...} or {"event":"result","ok":false,"error":"...","fix":"...",
+/// "code":"..."}. -1 when the request is unreadable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn poki_control_call(request_json: *const c_char, cb: EventCallback, context: *mut c_void) -> i32 {
+    pin_crypto_provider();
+    let Some(text) = (unsafe { read_str(request_json) }) else { return -1 };
+    let Ok(request) = serde_json::from_str::<Value>(&text) else { return -1 };
+    let callback = Callback { function: cb, context };
+    control::submit(request, Box::new(move |result| {
+        let event = match result {
+            Ok(value) => serde_json::json!({"event": "result", "ok": true, "value": value}),
+            Err(e) => serde_json::json!({"event": "result", "ok": false, "error": e.detail, "fix": e.fix, "code": e.code}),
+        };
+        callback.call(&event);
+    }));
     0
 }
 

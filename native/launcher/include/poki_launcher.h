@@ -75,6 +75,16 @@ int32_t poki_signer_call(const char *request_json, poki_event_cb cb, void *conte
 int32_t poki_history_call(const char *request_json, poki_event_cb cb, void *context);
 // Ends the run in progress; it answers with what it measured so far.
 void poki_history_cancel(void);
+
+// Native control (native/launcher/src/control.rs): the phone drives itself through CoreDevice HID,
+// DVT screenshots and AppService on the launcher's own tunnel, with no XCTest session.
+// request_json: {"op": "probe" | "tap" | "drag" | "button" | "type" | "screenshot" | "launch" | "close",
+//   "device_address": "10.7.0.1", "pairing_file": "...", "host_name": "Poki", ...}; tap/drag take x, y
+//   (and x2, y2, duration_ms, hold_ms) in 0..65535 of the upright screen; button takes "button"
+//   ("home", "lock", "volume_up", ...); type takes "text" (US keyboard); launch takes "bundle_id".
+// Events: exactly one {"event": "result", "ok": true, "value": {...}} or {"event": "result", "ok": false,
+// "error": "...", "fix": "...", "code": "..."}. Returns -1 when the request is unreadable, else 0.
+int32_t poki_control_call(const char *request_json, poki_event_cb cb, void *context);
 /* Says which apps' screens the history run reads: {"skip": [bundle ids never kept], "only": [the
    only bundle ids kept, or null for every app not skipped]}. A screen that would not be kept is
    not read at all. Holds for the run in progress and the runs to come. -1 when unreadable. */

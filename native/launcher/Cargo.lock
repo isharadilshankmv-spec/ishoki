@@ -1772,6 +1772,7 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "ed25519-dalek",
+ "flate2",
  "futures",
  "hkdf",
  "hmac",
@@ -1795,6 +1796,7 @@ dependencies = [
  "tokio-rustls",
  "tracing",
  "uuid",
+ "web-time",
  "webpki-roots 1.0.11",
  "x25519-dalek",
 ]
@@ -2552,6 +2554,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
