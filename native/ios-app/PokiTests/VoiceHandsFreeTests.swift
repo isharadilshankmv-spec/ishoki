@@ -123,4 +123,87 @@ final class VoiceHandsFreeTests: XCTestCase {
         XCTAssertFalse(dictation.capturing)
         XCTAssertFalse(dictation.keepsMicrophone)
     }
+
+    // MARK: The spoken result of a spoken request
+
+    func testASpokenRequestSaysItsAnswerOrWhyNotNeverDoneWhenSomethingWentWrong() {
+        let done = "Done."
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [], done: done), "Done.")
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.poki("It's 21 degrees in Brisbane.")], done: done), "It's 21 degrees in Brisbane.")
+        // The chat turned the request away or the model failed: the problem line is said, short, not "Done."
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.note(.problem("Ishoki is working on a task for an agent. Try again when it’s done."))], done: done),
+                       "Ishoki is working on a task for an agent.")
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.note(.problem("**The model** did not answer. Try again."))], done: done), "The model did not answer.")
+        // A promise followed by a failure is told as the failure, whichever came last.
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.poki("On it."), .note(.problem("I could not reach your calendar."))], done: done), "I could not reach your calendar.")
+        // A failure followed by an answer is told as the answer.
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.note(.problem("Old failure.")), .poki("Sent.")], done: done), "Sent.")
+        // Empty lines add nothing.
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.poki("  "), .note(.problem(""))], done: done), "Done.")
+        // Other entries (the owner's line, a plan, a waiting note) do not speak for the result.
+        XCTAssertEqual(VoiceHandsFree.spokenResult(of: [.you("Open maps", delivered: true), .plan([]), .note(.waiting)], done: done), "Done.")
+    }
+
+    // MARK: A quiet room, and recognition that cannot work
+
+    func testAQuietRoomListensOnAtOnceWhileQuickDeathsWaitThenEndTheTalk() {
+        var rule = HandsFreeSilentEnds()
+        // A request that lived a while is the normal silence: listen on at once, count cleared.
+        XCTAssertEqual(rule.ended(.init(age: 41, errorDomain: nil, errorCode: nil)), .listenAgain(after: nil))
+        XCTAssertEqual(rule.quickDeaths, 0)
+        // Quick deaths count in a row: waits 0.3, 1, 2 and 4 s, then gives up, never spinning.
+        XCTAssertEqual(rule.ended(.init(age: 0.2, errorDomain: "kAFAssistantErrorDomain", errorCode: 1101)), .listenAgain(after: .milliseconds(300)))
+        XCTAssertEqual(rule.ended(.init(age: 0.2, errorDomain: "kLSRErrorDomain", errorCode: 300)), .listenAgain(after: .seconds(1)))
+        XCTAssertEqual(rule.ended(.init(age: 1.9, errorDomain: nil, errorCode: nil)), .listenAgain(after: .seconds(2)))
+        XCTAssertEqual(rule.ended(.init(age: 0.1, errorDomain: nil, errorCode: nil)), .listenAgain(after: .seconds(4)))
+        XCTAssertEqual(rule.quickDeaths, 4)
+        XCTAssertEqual(rule.ended(.init(age: 0.1, errorDomain: nil, errorCode: nil)), .giveUp)
+        XCTAssertEqual(rule.quickDeaths, 0)
+    }
+
+    func testANormalEndOrHearingWordsResetsTheQuickDeathCount() {
+        var rule = HandsFreeSilentEnds()
+        _ = rule.ended(.init(age: 0.2, errorDomain: nil, errorCode: nil))
+        _ = rule.ended(.init(age: 0.2, errorDomain: nil, errorCode: nil))
+        XCTAssertEqual(rule.quickDeaths, 2)
+        // "Failed to recognize any speech" (1110) is a quiet room, never counted.
+        XCTAssertEqual(rule.ended(.init(age: 0.5, errorDomain: "kAFAssistantErrorDomain", errorCode: 1110)), .listenAgain(after: nil))
+        XCTAssertEqual(rule.quickDeaths, 0)
+        _ = rule.ended(.init(age: 0.2, errorDomain: nil, errorCode: nil))
+        rule.heardWords()
+        XCTAssertEqual(rule.quickDeaths, 0)
+        // A request that lived 30 s resets it too.
+        _ = rule.ended(.init(age: 0.2, errorDomain: nil, errorCode: nil))
+        XCTAssertEqual(rule.ended(.init(age: 30, errorDomain: nil, errorCode: nil)), .listenAgain(after: nil))
+        XCTAssertEqual(rule.quickDeaths, 0)
+    }
+
+    func testRecognitionThatCannotWorkEndsTheTalkAtOnceNotAfterFiveTries() {
+        // Siri & Dictation off (201), on-device assets missing (102), not authorized (1700).
+        for ended in [HandsFreeSilentEnds.Ended(age: 20, errorDomain: "kLSRErrorDomain", errorCode: 201),
+                      .init(age: 20, errorDomain: "kLSRErrorDomain", errorCode: 102),
+                      .init(age: 20, errorDomain: "kAFAssistantErrorDomain", errorCode: 1700)] {
+            var rule = HandsFreeSilentEnds()
+            XCTAssertEqual(rule.ended(ended), .giveUp, "\(ended.summary)")
+            XCTAssertEqual(rule.quickDeaths, 0)
+        }
+        // Ishoki's own cancel of an earlier request arriving late is not a failure.
+        var rule = HandsFreeSilentEnds()
+        XCTAssertEqual(rule.ended(.init(age: 0.05, errorDomain: "kLSRErrorDomain", errorCode: 301)), .listenAgain(after: nil))
+        XCTAssertEqual(rule.quickDeaths, 0)
+    }
+
+    func testTheGuardForASpokenAnswerWaitsLongerForLongerAnswers() {
+        XCTAssertGreaterThanOrEqual(VoiceHandsFree.longestSpeech(for: "Done."), .seconds(30))
+        XCTAssertLessThan(VoiceHandsFree.longestSpeech(for: "Done."), .seconds(36))
+        XCTAssertGreaterThan(VoiceHandsFree.longestSpeech(for: String(repeating: "word ", count: 60)), .seconds(60))
+    }
+
+    func testMusicStartingDoesNotEndAHandsFreeTalkThatListensOverMusic() {
+        XCTAssertTrue(VoiceModel.listensOn(over: .secondaryAudioSilencedBegan, dictationOverMusic: true))
+        XCTAssertFalse(VoiceModel.listensOn(over: .secondaryAudioSilencedBegan, dictationOverMusic: false))
+        XCTAssertFalse(VoiceModel.listensOn(over: .secondaryAudioSilencedBegan, dictationOverMusic: nil))
+        // A call, Siri or an alarm takes the microphone away: that still ends it.
+        XCTAssertFalse(VoiceModel.listensOn(over: .interruptionBegan(reason: nil), dictationOverMusic: true))
+    }
 }

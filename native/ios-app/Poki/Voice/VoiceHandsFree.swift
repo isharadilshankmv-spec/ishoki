@@ -97,6 +97,39 @@ enum VoiceHandsFree {
             AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: true, duckingLevel: .min)
     }
 
+    /// What Standard Voice says once a spoken request has ended, from what the chat added for it: Ishoki's
+    /// answer; when the request did not run or failed (the chat's problem line: a bot's task is under way,
+    /// the model did not answer), why, in a short sentence; `done` only when the chat added neither.
+    /// Whichever of the two came last counts, so a promise followed by a failure is told as the failure
+    /// (the owner, Dec 24 2026: "it gets done rather than ... oh yeah right I'm doing this but it's never doing it").
+    static func spokenResult(of added: [ChatEntry.Kind], done: String) -> String {
+        for kind in added.reversed() {
+            switch kind {
+            case .poki(let text) where !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                return text
+            case .note(.problem(let why)) where !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                return spokenReason(why)
+            default:
+                continue
+            }
+        }
+        return done
+    }
+
+    /// A spoken request made while a bot's task is under way waits this long for it (bots' tasks are
+    /// short and never use the screen), instead of being turned away at once.
+    static let botTaskWait: Duration = .seconds(90)
+    /// Said once when that wait lasts longer than a moment.
+    static let botTaskWaitNotice = "One moment, I'm finishing something for your bots."
+    static let botTaskWaitNoticeAfter: Duration = .seconds(2)
+
+    /// How long Ishoki's answer may take to say before the talk stops waiting to hear that it finished
+    /// and listens again by itself: generous (about eight characters a second, and half a minute more),
+    /// because listening again cuts off whatever is still being said.
+    static func longestSpeech(for text: String) -> Duration {
+        .seconds(30 + text.count / 8)
+    }
+
     /// The microphone mode the owner chose in Control Center, in words for Settings.
     static var microphoneModeName: String {
         switch AVCaptureDevice.preferredMicrophoneMode {
@@ -105,6 +138,76 @@ enum VoiceHandsFree {
         case .standard: return "Standard"
         @unknown default: return "Standard"
         }
+    }
+}
+
+/// Hands-free: what the talk does when a recognition request ends by itself without any words.
+///
+/// A quiet room is normal: iOS ends a silent request after a while and the talk listens on with a new
+/// one, for as long as the owner stays quiet. Only requests that die at once, again and again, mean that
+/// speech recognition is off or out of reach: then the talk waits a little longer each time, and after
+/// `limit` of them in a row it ends and says why, instead of spinning. When iOS says outright that
+/// recognition cannot work (Siri & Dictation off, the on-device model missing, not allowed), it ends at once.
+struct HandsFreeSilentEnds: Equatable {
+    /// How a request ended: how long it lived, and iOS's error when it gave one.
+    struct Ended: Equatable {
+        var age: TimeInterval = 0
+        var errorDomain: String?
+        var errorCode: Int?
+
+        /// "Failed to recognize any speech" (Apple's table for SFSpeechRecognitionTask.error): a quiet room.
+        var noSpeech: Bool { errorDomain == "kAFAssistantErrorDomain" && errorCode == 1110 }
+        /// Speech recognition cannot work until the owner changes something: Siri & Dictation is off (201),
+        /// the on-device assets are not installed (102), or the request is not authorized (1700).
+        var permanent: Bool {
+            (errorDomain == "kLSRErrorDomain" && (errorCode == 201 || errorCode == 102))
+                || (errorDomain == "kAFAssistantErrorDomain" && errorCode == 1700)
+        }
+        /// Ishoki's own cancel of an earlier request, arriving late (301).
+        var cancelled: Bool { errorDomain == "kLSRErrorDomain" && errorCode == 301 }
+        /// For the log: "0.4 s, kAFAssistantErrorDomain 1101" or "41.0 s, no error".
+        var summary: String {
+            let seconds = String(format: "%.1f s", age)
+            guard let errorDomain, let errorCode else { return seconds + ", no error" }
+            return "\(seconds), \(errorDomain) \(errorCode)"
+        }
+    }
+
+    enum Verdict: Equatable {
+        /// Listen again: at once (nil), or after a short wait.
+        case listenAgain(after: Duration?)
+        /// The talk ends, with why on screen.
+        case giveUp
+    }
+
+    /// A request that lived at least this long ended normally, however silent it was.
+    static let quickDeath: TimeInterval = 2
+    /// This many quick deaths in a row end the talk.
+    static let limit = 5
+    /// The wait before listening again after the first, second, third and fourth quick death.
+    static let waits: [Duration] = [.milliseconds(300), .seconds(1), .seconds(2), .seconds(4)]
+
+    private(set) var quickDeaths = 0
+
+    /// A request heard words: recognition works, so the count starts over.
+    mutating func heardWords() { quickDeaths = 0 }
+
+    /// A request ended by itself with no words.
+    mutating func ended(_ ended: Ended) -> Verdict {
+        if ended.permanent {
+            quickDeaths = 0
+            return .giveUp
+        }
+        guard ended.age < Self.quickDeath, !ended.noSpeech, !ended.cancelled else {
+            quickDeaths = 0
+            return .listenAgain(after: nil)
+        }
+        quickDeaths += 1
+        if quickDeaths >= Self.limit {
+            quickDeaths = 0
+            return .giveUp
+        }
+        return .listenAgain(after: Self.waits[min(quickDeaths - 1, Self.waits.count - 1)])
     }
 }
 
