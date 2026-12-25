@@ -1,5 +1,8 @@
+import AVFoundation
 import CryptoKit
 import Foundation
+import Speech
+import UIKit
 import Observation
 import Security
 
@@ -191,6 +194,17 @@ final class WebControl {
     }
 
     private func handle(id: String, task: String, saved: Saved) async {
+        // The owner's own diagnostics request from the relay (never a bot's task): the voice settings and
+        // the recent log come back as the task's events, so a voice problem can be seen without the phone
+        // in hand. Nothing is run and nothing is changed. The log holds no keys or typed text (AppLog).
+        if task.trimmingCharacters(in: .whitespacesAndNewlines) == Self.diagnosticsTask, !ScreenControl.isBotTask(task) {
+            AppLog.shared.add("web", "diagnostics sent to Web Control")
+            for part in Self.diagnosticsParts() {
+                await report(id, saved, ["type": "log", "text": part])
+            }
+            await report(id, saved, ["type": "status", "status": "done", "text": "Diagnostics sent."])
+            return
+        }
         guard let app else {
             await report(id, saved, ["type": "status", "status": "failed", "text": "Ishoki was not ready on \(saved.deviceName)."])
             return
@@ -339,5 +353,63 @@ final class PinCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
     static func code(_ fingerprint: String) -> String {
         let top = Array(fingerprint.prefix(16).uppercased())
         return stride(from: 0, to: top.count, by: 4).map { String(top[$0..<min($0 + 4, top.count)]) }.joined(separator: " ")
+    }
+}
+
+// MARK: - Diagnostics for the owner (Web Control task "ishoki:diagnostics")
+
+extension WebControl {
+    static let diagnosticsTask = "ishoki:diagnostics"
+
+    /// The voice settings and the recent log, cut into the relay's 4000-character events.
+    static func diagnosticsParts() -> [String] {
+        let info = Bundle.main.infoDictionary ?? [:]
+        func yes(_ on: Bool) -> String { on ? "yes" : "no" }
+        let account: String
+        switch VoiceDirect.account {
+        case .openai: account = "openai"
+        case .gemini: account = "gemini"
+        case .custom: account = "custom endpoint"
+        case nil: account = "none"
+        }
+        let mic: String
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: mic = "granted"
+        case .denied: mic = "denied"
+        case .undetermined: mic = "not asked yet"
+        @unknown default: mic = "unknown"
+        }
+        let speech: String
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: speech = "authorized"
+        case .denied: speech = "denied"
+        case .restricted: speech = "restricted"
+        case .notDetermined: speech = "not asked yet"
+        @unknown default: speech = "unknown"
+        }
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let recognizer = SFSpeechRecognizer(locale: .current) ?? SFSpeechRecognizer()
+        let summary = [
+            "Ishoki \(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
+            "chat model: \(ModelKeys.selectedProvider.rawValue) / \(ModelKeys.selectedModel); usable key: \(yes(ModelKeys.hasUsableKey()))",
+            "keys on phone: openai \(yes(ModelKeys.hasKey(.openai, storage: .live))), gemini \(yes(ModelKeys.hasKey(.gemini, storage: .live))), chatgpt sign-in \(yes(ChatGPTAccount.isSignedIn(storage: .live)))",
+            "fast voice: \(yes(FastVoiceSettings.isEnabled)); transcription chosen: \(FastVoiceTranscriptionStore.selectedProvider().rawValue); resolves to: \(String(describing: FastVoiceTranscriptionStore.resolveProvider()))",
+            "live voice account: \(account); route preference: \(VoiceDirect.routePreference().rawValue); can dictate: \(yes(VoiceDirect.canDictate()))",
+            "headless mode: \(yes(!ScreenControl.ownerAllowed)); headless for bots: \(yes(ScreenControl.botsHeadless))",
+            "microphone: \(mic); speech recognition: \(speech); recognizer \(recognizer?.locale.identifier ?? "none") available \(yes(recognizer?.isAvailable == true)), on-device \(yes(recognizer?.supportsOnDeviceRecognition == true))",
+            "low power: \(yes(ProcessInfo.processInfo.isLowPowerModeEnabled)); battery \(Int(UIDevice.current.batteryLevel * 100))%",
+        ].joined(separator: "\n")
+        var parts = [String(summary.prefix(3900))]
+        var chunk = ""
+        for line in AppLog.shared.lines.suffix(400) {
+            let cut = String(line.prefix(600))
+            if chunk.count + cut.count + 1 > 3900 {
+                parts.append(chunk)
+                chunk = ""
+            }
+            chunk += (chunk.isEmpty ? "" : "\n") + cut
+        }
+        if !chunk.isEmpty { parts.append(chunk) }
+        return parts
     }
 }
