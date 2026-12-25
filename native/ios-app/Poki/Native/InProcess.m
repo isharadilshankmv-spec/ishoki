@@ -3567,7 +3567,17 @@ static NSString *PKDaemonReply(NSTimeInterval seconds, void (^send)(void (^)(NSE
         BOOL launch = [action isEqualToString:@"launch"], activate = [action isEqualToString:@"activate"];
         if (!launch && !activate && ![action isEqualToString:@"terminate"]) return @"unknown_action";
         if (!launch && !activate) {
-            return PKDaemonReply(15, ^(void (^reply)(NSError *)) { [proxy _XCT_terminateApplicationWithBundleID:bundle completion:reply]; });
+            NSString *code = PKDaemonReply(15, ^(void (^reply)(NSError *)) { [proxy _XCT_terminateApplicationWithBundleID:bundle completion:reply]; });
+            if (code) return code;
+            // The daemon answers when the request is taken, not when the app is gone: on a busy phone
+            // it stays in front for seconds, and the next look would still see it. Wait (up to 8 s).
+            NSDate *by = [NSDate dateWithTimeIntervalSinceNow:8];
+            NSTimeInterval exitPoll = 0.05;
+            while ([by timeIntervalSinceNow] > 0 && [[self frontBundleID] isEqualToString:bundle]) {
+                [NSThread sleepForTimeInterval:exitPoll];
+                exitPoll = MIN(0.25, exitPoll * 1.6);
+            }
+            return nil;
         }
         BOOL (^inFront)(NSTimeInterval) = ^BOOL(NSTimeInterval seconds) {
             NSDate *by = [NSDate dateWithTimeIntervalSinceNow:seconds];
