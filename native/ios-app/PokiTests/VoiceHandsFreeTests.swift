@@ -116,6 +116,24 @@ final class VoiceHandsFreeTests: XCTestCase {
         XCTAssertFalse(speech.isEcho("Done"), "long after, a \"done\" is the owner's")
     }
 
+    func testFastVoiceDropsItsOwnChineseWordsComingBackToo() {
+        var clock: TimeInterval = 100
+        let speech = FastVoiceSpeech(now: { clock })
+        // A Chinese answer has no spaces: each character is a unit, so a partial echo still matches.
+        speech.remember("我已打开微信，并点了搜索。")
+        XCTAssertTrue(speech.isEcho("我已打开"))
+        XCTAssertTrue(speech.isEcho("并点了搜索"))
+        XCTAssertFalse(speech.isEcho("打开抖音"))
+        XCTAssertFalse(speech.isEcho("等等"))
+        // A mixed answer: words stay whole, Chinese stays per character.
+        speech.remember("Done. 已打开 Maps 应用。")
+        XCTAssertTrue(speech.isEcho("已打开"))
+        XCTAssertTrue(speech.isEcho("maps"))
+        XCTAssertFalse(speech.isEcho("maps 高德"))
+        clock += 60
+        XCTAssertFalse(speech.isEcho("我已打开"), "long after, the same words are the owner's")
+    }
+
     func testADictationIsNotHandsFreeUntilTheTalkSaysSo() {
         let dictation = Dictation()
         XCTAssertFalse(dictation.handsFree)
