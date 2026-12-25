@@ -590,6 +590,9 @@ final class VoiceModel {
     @ObservationIgnored private var fastVoiceOnDeviceOnly = false
     /// Cloud transcription failures in a row in this talk; anything heard resets it.
     @ObservationIgnored private var fastVoiceCloudFailures = 0
+    /// On-device listening: requests that ended by themselves without words (Dictation's rules).
+    @ObservationIgnored private var fastVoiceSilentEnds = HandsFreeSilentEnds()
+    @ObservationIgnored private var fastVoiceListenAgainTask: Task<Void, Never>?
     /// What is around the owner, for tests; nil reads the iPhone's audio session (FastVoiceHeard).
     @ObservationIgnored var fastVoiceSurroundingsOverride: (@MainActor () -> FastVoiceSurroundings)?
     /// The sentence Fast Voice says at the end of a request, for tests (FastVoiceSpokenResult).
@@ -6549,6 +6552,7 @@ extension VoiceModel {
             fastVoiceConnectionState = "receiving"
             let partialMs = max(0, Int((monotonicUptime() - fastTranscriptionStart) * 1000))
             fastVoiceFirstPartialMs = partialMs
+            fastVoiceSilentEnds.heardWords()
             log.add("voice", "fast transcription first_partial_ms=\(partialMs)")
         }
         // Noise, music, a video or someone else talking neither stops Ishoki talking nor cancels what it
@@ -6849,6 +6853,38 @@ extension VoiceModel {
             startNextFastVoiceTranscription(session: number)
             return
         }
+        // Listening on the iPhone: a request that ends by itself without words is normal in a quiet room
+        // (iOS's "no speech" 1110, its time limit, an empty or late final). As in Dictation, the talk listens
+        // again; only requests that die at once over and over, or iOS saying recognition cannot work
+        // (Siri & Dictation off, no on-device model, not allowed), end it with why.
+        if fastVoiceUsesMicrophone, fastVoiceAudio?.isRunning == true, fastVoiceTranscriberFactory == nil,
+           backend == .system || fastVoiceOnDeviceOnly, !(error is CancellationError) {
+            let ns = error as NSError
+            let emptyFinal = (error as? SystemOnDeviceSpeechError) == .finalResultTimedOut
+                || (error as? FastVoiceTranscriberError) == .finalResultTimedOut
+            let ended = HandsFreeSilentEnds.Ended(
+                age: max(0, monotonicUptime() - fastTranscriptionStart),
+                errorDomain: emptyFinal ? nil : ns.domain,
+                errorCode: emptyFinal ? nil : ns.code
+            )
+            switch fastVoiceSilentEnds.ended(ended) {
+            case .listenAgain(let wait):
+                log.add("voice", "fast voice on-device request ended (\(ended.summary)); listening again\(wait.map { " after \($0)" } ?? "")")
+                fastVoiceListenAgainTask?.cancel()
+                guard let wait else {
+                    startNextFastVoiceTranscription(session: number)
+                    return
+                }
+                fastVoiceListenAgainTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: wait)
+                    guard let self, !Task.isCancelled, self.session == number, self.fastVoiceSession == number else { return }
+                    self.startNextFastVoiceTranscription(session: number)
+                }
+                return
+            case .giveUp:
+                log.add("voice", "fast voice on-device listening gave up (\(ended.summary))")
+            }
+        }
         finishFastVoiceSession(session: number, failure: fastVoiceFailure("transcription", error: error))
     }
 
@@ -6960,6 +6996,11 @@ extension VoiceModel {
     }
 
     private func stopFastVoice(forSession expectedSession: Int? = nil) {
+        if expectedSession == nil || fastVoiceSession == expectedSession {
+            fastVoiceListenAgainTask?.cancel()
+            fastVoiceListenAgainTask = nil
+            fastVoiceSilentEnds = HandsFreeSilentEnds()
+        }
         if let expectedSession, fastVoiceSession != expectedSession {
             return
         }

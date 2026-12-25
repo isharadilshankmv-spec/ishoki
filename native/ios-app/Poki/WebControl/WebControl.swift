@@ -197,12 +197,14 @@ final class WebControl {
         // The owner's own diagnostics request from the relay (never a bot's task): the voice settings and
         // the recent log come back as the task's events, so a voice problem can be seen without the phone
         // in hand. Nothing is run and nothing is changed. The log holds no keys or typed text (AppLog).
-        if task.trimmingCharacters(in: .whitespacesAndNewlines) == Self.diagnosticsTask, !ScreenControl.isBotTask(task) {
-            AppLog.shared.add("web", "diagnostics sent to Web Control")
-            for part in Self.diagnosticsParts() {
+        let ownerDiagnostics = task.trimmingCharacters(in: .whitespacesAndNewlines) == Self.diagnosticsTask && !ScreenControl.isBotTask(task)
+        if ownerDiagnostics || Self.isBotDoctor(task) {
+            AppLog.shared.add("web", ownerDiagnostics ? "diagnostics sent to Web Control" : "doctor answered for a bot")
+            let parts = Self.diagnosticsParts(app: app, includeLog: ownerDiagnostics)
+            for part in parts.dropFirst() {
                 await report(id, saved, ["type": "log", "text": part])
             }
-            await report(id, saved, ["type": "status", "status": "done", "text": "Diagnostics sent."])
+            await report(id, saved, ["type": "status", "status": "done", "text": parts.first ?? "Diagnostics sent."])
             return
         }
         guard let app else {
@@ -356,15 +358,24 @@ final class PinCheck: NSObject, URLSessionDelegate, @unchecked Sendable {
     }
 }
 
-// MARK: - Diagnostics for the owner (Web Control task "ishoki:diagnostics")
+// MARK: - Doctor (Web Control task "ishoki:diagnostics" from the owner, "ishoki:doctor" from a bot)
 
 extension WebControl {
     static let diagnosticsTask = "ishoki:diagnostics"
+    static let doctorTask = "ishoki:doctor"
 
-    /// The voice settings and the recent log, cut into the relay's 4000-character events.
-    static func diagnosticsParts() -> [String] {
+    /// A bot's doctor request: the connector's task whose last line is exactly "ishoki:doctor".
+    static func isBotDoctor(_ task: String) -> Bool {
+        ScreenControl.isBotTask(task)
+            && task.split(separator: "\n").last.map { $0.trimmingCharacters(in: .whitespaces) } == doctorTask
+    }
+
+    /// Every layer checked, with one fix per problem, then (for the owner only) the recent log, cut into
+    /// the relay's 4000-character events. No keys, no typed text (AppLog strips it), nothing changed.
+    static func diagnosticsParts(app: AppModel?, includeLog: Bool) -> [String] {
         let info = Bundle.main.infoDictionary ?? [:]
         func yes(_ on: Bool) -> String { on ? "yes" : "no" }
+        var fixes: [String] = []
         let account: String
         switch VoiceDirect.account {
         case .openai: account = "openai"
@@ -372,34 +383,63 @@ extension WebControl {
         case .custom: account = "custom endpoint"
         case nil: account = "none"
         }
+        let micState = AVAudioApplication.shared.recordPermission
         let mic: String
-        switch AVAudioApplication.shared.recordPermission {
+        switch micState {
         case .granted: mic = "granted"
-        case .denied: mic = "denied"
-        case .undetermined: mic = "not asked yet"
+        case .denied: mic = "denied"; fixes.append("Microphone is off for Ishoki: iPhone Settings > Privacy & Security > Microphone > Ishoki on.")
+        case .undetermined: mic = "not asked yet"; fixes.append("Ishoki has not asked for the microphone yet: tap Talk once and allow it.")
         @unknown default: mic = "unknown"
         }
+        let speechState = SFSpeechRecognizer.authorizationStatus()
         let speech: String
-        switch SFSpeechRecognizer.authorizationStatus() {
+        switch speechState {
         case .authorized: speech = "authorized"
-        case .denied: speech = "denied"
-        case .restricted: speech = "restricted"
-        case .notDetermined: speech = "not asked yet"
+        case .denied: speech = "denied"; fixes.append("Speech recognition is off for Ishoki: iPhone Settings > Privacy & Security > Speech Recognition > Ishoki on.")
+        case .restricted: speech = "restricted"; fixes.append("Speech recognition is restricted (Screen Time or a profile): allow it in Settings > Screen Time.")
+        case .notDetermined: speech = "not asked yet"; fixes.append("Ishoki has not asked for speech recognition yet: tap Talk once and allow it.")
         @unknown default: speech = "unknown"
         }
         UIDevice.current.isBatteryMonitoringEnabled = true
+        let battery = UIDevice.current.batteryLevel
         let recognizer = SFSpeechRecognizer(locale: .current) ?? SFSpeechRecognizer()
-        let summary = [
+        if recognizer == nil || recognizer?.isAvailable == false {
+            fixes.append("Speech recognition is not available: turn on Settings > Siri > Siri & Dictation (or Settings > General > Keyboard > Enable Dictation).")
+        } else if recognizer?.supportsOnDeviceRecognition == false {
+            fixes.append("On-device speech for \(recognizer?.locale.identifier ?? "this language") is not downloaded: Settings > General > Keyboard > Enable Dictation, then pick Dictation Languages.")
+        }
+        let usableKey = ModelKeys.hasUsableKey()
+        if !usableKey { fixes.append("No model account works: Ishoki > Settings > Models, sign in to Ish Bots again.") }
+        if !ScreenControl.ownerAllowed { fixes.append("Headless Mode is on, so Fast Voice cannot run and Talk only dictates: Ishoki > Settings > Headless Mode off.") }
+        if VoiceDirect.account == nil, !FastVoiceSettings.isEnabled {
+            fixes.append("No live voice account: Talk uses Fast Voice (listens on the iPhone, works through the chat model).")
+        }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled { fixes.append("Low Power Mode is on: iOS may stop Ishoki in the background. Charge the phone or turn it off.") }
+        if battery >= 0, battery < 0.15 { fixes.append("Battery is at \(Int(battery * 100))%: charge the phone.") }
+        var lines = [
             "Ishoki \(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
-            "chat model: \(ModelKeys.selectedProvider.rawValue) / \(ModelKeys.selectedModel); usable key: \(yes(ModelKeys.hasUsableKey()))",
+            "chat model: \(ModelKeys.selectedProvider.rawValue) / \(ModelKeys.selectedModel); usable key: \(yes(usableKey))",
             "keys on phone: openai \(yes(ModelKeys.hasKey(.openai, storage: .live))), gemini \(yes(ModelKeys.hasKey(.gemini, storage: .live))), chatgpt sign-in \(yes(ChatGPTAccount.isSignedIn(storage: .live)))",
             "fast voice: \(yes(FastVoiceSettings.isEnabled)); transcription chosen: \(FastVoiceTranscriptionStore.selectedProvider().rawValue); resolves to: \(String(describing: FastVoiceTranscriptionStore.resolveProvider()))",
             "live voice account: \(account); route preference: \(VoiceDirect.routePreference().rawValue); can dictate: \(yes(VoiceDirect.canDictate()))",
             "headless mode: \(yes(!ScreenControl.ownerAllowed)); headless for bots: \(yes(ScreenControl.botsHeadless))",
             "microphone: \(mic); speech recognition: \(speech); recognizer \(recognizer?.locale.identifier ?? "none") available \(yes(recognizer?.isAvailable == true)), on-device \(yes(recognizer?.supportsOnDeviceRecognition == true))",
-            "low power: \(yes(ProcessInfo.processInfo.isLowPowerModeEnabled)); battery \(Int(UIDevice.current.batteryLevel * 100))%",
-        ].joined(separator: "\n")
+            "low power: \(yes(ProcessInfo.processInfo.isLowPowerModeEnabled)); battery \(battery < 0 ? "unknown" : "\(Int(battery * 100))%")",
+        ]
+        if let app {
+            let r = app.runner
+            lines.append("automation: \(app.automationPath == .inProcess ? "in-process" : "runner"); switched on: \(yes(app.sessionOn)); runner paused: \(yes(app.runnerPaused)); stopped by owner: \(yes(app.ownerPaused))")
+            lines.append("runner: \(r.state)\(r.detail.map { " (\($0))" } ?? "")\(r.code.map { " code \($0)" } ?? "")")
+            if let fix = r.fix, !fix.isEmpty { fixes.append("Automation: \(fix)") }
+            if let problem = app.problem, !problem.isEmpty { fixes.append("Ishoki says: \(problem)") }
+            if !app.sessionOn { fixes.append("Ishoki is switched off, so nothing can tap or type: open Ishoki and turn it on.") }
+        } else {
+            fixes.append("Ishoki was not ready (still starting).")
+        }
+        lines.append(fixes.isEmpty ? "fixes: none needed" : "fixes:\n- " + fixes.joined(separator: "\n- "))
+        let summary = lines.joined(separator: "\n")
         var parts = [String(summary.prefix(3900))]
+        guard includeLog else { return parts }
         var chunk = ""
         for line in AppLog.shared.lines.suffix(400) {
             let cut = String(line.prefix(600))
