@@ -270,7 +270,14 @@ final class PiLoopContextTests: XCTestCase {
             XCTAssertEqual(second, .done)
 
             let sent = ModelServerStub.requests
-            XCTAssertEqual(sent.count, 3)
+            // What each request ended with and offered, so a short count says why (Ishoki, 26 Dec 2026).
+            let seen = sent.map { request -> String in
+                let messages = request.json["messages"] as? [[String: Any]] ?? []
+                let last = messages.last.map { "\($0["role"] ?? "?"): \(String(describing: $0["content"] ?? "nil").prefix(120))" } ?? "no messages"
+                let tools = (request.json["tools"] as? [[String: Any]] ?? []).compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
+                return "[\(messages.count) messages; last \(last); tools \(tools)]"
+            }
+            XCTAssertEqual(sent.count, 3, "requests: \(seen.joined(separator: " "))")
             guard sent.count == 3 else { return }
             let before = sent[1]
             let after = sent[2]
