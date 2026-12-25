@@ -513,6 +513,12 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
     /// Hands-free (VoiceHandsFree): the request's recognition ended by itself (iOS stops one after a
     /// long silence, or the microphone's route changed); true when it had heard words.
     var onRecognitionEnded: ((Bool) -> Void)?
+    /// How the request that just ended by itself went (set before `onRecognitionEnded` is called): how
+    /// long it lived and iOS's error, so the talk can tell a quiet room from speech recognition being off.
+    private(set) var endedRequest = HandsFreeSilentEnds.Ended()
+    private var requestStarted: TimeInterval = 0
+    /// Ishoki's spoken answer is still playing or waiting to play.
+    var isSpeaking: Bool { speaker.isSpeaking }
 
     /// Hands-free talk: finish() keeps the microphone and the audio session on and listen() starts the
     /// next request on them, so the talk goes on between requests, in the background and over music.
@@ -651,16 +657,28 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
         self.request = request
         requestGeneration += 1
         let generation = requestGeneration
+        requestStarted = ProcessInfo.processInfo.systemUptime
         feed.set(request)
         recognition = Self.recognize(recognizer, request, heard: { [weak self] text in
             guard let self, self.requestGeneration == generation else { return }
+            // A result with no words never wipes words already heard in this request (the on-device
+            // recognizer has been seen to send an empty one after a pause).
+            if Self.isEmptyResult(text, afterHearing: self.heard) { return }
             self.heard = text
             self.onHeard?(text)
-        }, ended: { [weak self] in
+        }, ended: { [weak self] domain, code in
             // Ended by itself while still listening (not by finish()): tell the talk.
             guard let self, self.requestGeneration == generation, self.request != nil, self.handsFree else { return }
+            self.endedRequest = HandsFreeSilentEnds.Ended(age: ProcessInfo.processInfo.systemUptime - self.requestStarted,
+                                                          errorDomain: domain, errorCode: code)
             self.onRecognitionEnded?(!self.heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         })
+    }
+
+    /// A recognition result that carries no words although this request already heard some.
+    nonisolated static func isEmptyResult(_ text: String, afterHearing heard: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // The audio tap and the recognizer call back on their own threads, so their blocks are made outside
@@ -671,13 +689,17 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
 
     nonisolated private static func recognize(_ recognizer: SFSpeechRecognizer, _ request: SFSpeechAudioBufferRecognitionRequest,
                                               heard: @escaping @MainActor (String) -> Void,
-                                              ended: @escaping @MainActor () -> Void) -> SFSpeechRecognitionTask {
+                                              ended: @escaping @MainActor (String?, Int?) -> Void) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
             if let text = result?.bestTranscription.formattedString {
                 Task { @MainActor in heard(text) }
             }
             if error != nil || result?.isFinal == true {
-                Task { @MainActor in ended() }
+                // iOS's reason (none when the request simply finished), as plain values for the main actor.
+                let failure = error.map { $0 as NSError }
+                let domain = failure?.domain
+                let code = failure?.code
+                Task { @MainActor in ended(domain, code) }
             }
         }
     }
@@ -691,12 +713,8 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
                 guard let self, self.capturing else { return }
                 let wasHearing = self.request != nil
                 AppLog.shared.add("voice", "dictation engine configuration change; restarting the microphone hearing=\(wasHearing)")
-                self.engine.stop()
-                self.engine.inputNode.removeTap(onBus: 0)
-                Self.tap(self.engine.inputNode, into: self.feed)
-                self.engine.prepare()
                 do {
-                    try self.engine.start()
+                    try self.restartMicrophone()
                     guard wasHearing else { return }
                     let said = self.heard.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !said.isEmpty, self.handsFree {
@@ -710,6 +728,28 @@ final class Dictation: NSObject, AVSpeechSynthesizerDelegate {
                     self.onAudioInterrupted?()
                 }
             }
+        }
+    }
+
+    /// The engine again on the route as it is now. When voice processing keeps it from starting (some
+    /// Bluetooth routes, as at the first start), once more without it, so connecting the car or
+    /// earphones in the middle of a talk does not end it.
+    private func restartMicrophone() throws {
+        let input = engine.inputNode
+        engine.stop()
+        input.removeTap(onBus: 0)
+        Self.tap(input, into: feed)
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch let error where input.isVoiceProcessingEnabled {
+            AppLog.shared.add("voice", "dictation microphone did not start again with voice processing code=\((error as NSError).code); trying without it")
+            engine.stop()
+            input.removeTap(onBus: 0)
+            try? input.setVoiceProcessingEnabled(false)
+            Self.tap(input, into: feed)
+            engine.prepare()
+            try engine.start()
         }
     }
 

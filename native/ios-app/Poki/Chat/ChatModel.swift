@@ -1383,13 +1383,29 @@ final class ChatModel {
 
     private var lastOutcome: PiLoop.Outcome?
 
+    /// Claims the phone for a handed-over task before it starts, so it already counts as busy while the
+    /// caller reports it (Web Control reports "Started" over the network first). False when another task
+    /// holds it. Pair with `runDelegated(_:reserved: true)`, which releases it when the task ends.
+    static func reserveDelegated(requester: String) -> Bool {
+        guard delegatedBusy == nil else { return false }
+        delegatedBusy = requester
+        return true
+    }
+
+    static func releaseDelegated() { delegatedBusy = nil }
+
     /// Runs a task an outside agent handed over (`ask_poki`) and answers with Poki's last words, how the
-    /// task ended, and finish_task's summary and answer.
-    func runDelegated(_ task: String) async -> (text: String, success: Bool?) {
+    /// task ended, and finish_task's summary and answer. `reserved` when the caller already claimed the
+    /// phone with `reserveDelegated(requester:)`.
+    func runDelegated(_ task: String, reserved: Bool = false) async -> (text: String, success: Bool?) {
         if let message = app.signer.installMessage { return (message, false) }
         guard !Task.isCancelled else { return ("Ishoki's task was cancelled.", false) }
-        guard !running, ChatModel.delegatedBusy == nil else { return ("Ishoki is already running a task.", false) }
-        ChatModel.delegatedBusy = requester ?? AppLocalization.text(LocalizedStringResource("an agent"))
+        if reserved {
+            guard !running, ChatModel.delegatedBusy != nil else { return ("Ishoki is already running a task.", false) }
+        } else {
+            guard !running, ChatModel.delegatedBusy == nil else { return ("Ishoki is already running a task.", false) }
+            ChatModel.delegatedBusy = requester ?? AppLocalization.text(LocalizedStringResource("an agent"))
+        }
         defer { ChatModel.delegatedBusy = nil }
         lastOutcome = nil
         send(task)

@@ -65,14 +65,23 @@ extension IshokiTalkIntent {
         keeper?.beginRecordingIntent()
         defer { keeper?.endRecordingIntent() }
         try Task.checkCancellation()
-        if PokiEntry.shared.cancelTalkRecovery() {
+        // "Ishoki Voice" run again ends the talk: that also cancels a start that is still on its way.
+        // "Turn on Ishoki" said twice does not: a start already on its way carries on.
+        if endingOne, PokiEntry.shared.cancelTalkRecovery() {
             AppLog.shared.add("voice", "Ishoki Voice: repeat cancelled foreground retry")
+            return .result()
+        }
+        if !endingOne, PokiEntry.shared.awaitingTalkRecovery {
+            AppLog.shared.add("voice", "Turn On Ishoki: a start is already on its way")
             return .result()
         }
         guard let app = AskPoki.app, let chat = AskPoki.chat else {
             return try await openPoki(LocalizedStringResource("Poki wasn’t ready. Try again in a moment.", table: "Entry"))
         }
-        if chat.running || ChatModel.delegatedBusy != nil || AskPoki.liveSessionID != nil {
+        // A bot's task runs headless for its bot and never uses the screen: it does not stop the owner's
+        // voice (which may wait for it, as a spoken request does).
+        let botTaskOnly = ChatModel.delegatedBusy != nil && ScreenControl.botTaskHeadless && !chat.running
+        if chat.running || (ChatModel.delegatedBusy != nil && !botTaskOnly) || AskPoki.liveSessionID != nil {
             return try await openPoki(LocalizedStringResource("Poki is doing a task. Here it is.", table: "Entry"), request: .show)
         }
         if app.voice.finishOpeningDictation() { return .result() }
@@ -157,7 +166,7 @@ extension IshokiTalkIntent {
     @MainActor
     private static func whyPokiOpens(_ app: AppModel) -> LocalizedStringResource? {
         if FirstRun.isDue() || app.pairingUnderWay { return LocalizedStringResource("Finish setting up Poki first.", table: "Entry") }
-        if !app.voice.canTalkLive { return LocalizedStringResource("Set up Poki’s voice first.", table: "Entry") }
+        if !app.voice.canStartTalkUnattended { return LocalizedStringResource("Set up Poki’s voice first.", table: "Entry") }
         if AVAudioApplication.shared.recordPermission != .granted { return LocalizedStringResource("Allow Poki to use the microphone first.", table: "Entry") }
         return nil
     }

@@ -588,7 +588,7 @@ struct RootView: View {
             show(.chat)
             // A link never turns on the microphone: it brings the chat to the front, where the message
             // field's button starts a talk, and says what Talk with Poki is missing when it has no key.
-            if !model.voice.isOn, !model.voice.canTalkLive { model.voice.keyAsked = true }
+            if !model.voice.isOn, !model.voice.canStartTalkUnattended { model.voice.keyAsked = true }
         } else {
             // poki://chat?text=…: the Memory page's Tell Poki in Chat starts the message for the owner,
             // who finishes and sends it. Nothing is sent by the link.
@@ -613,7 +613,7 @@ struct RootView: View {
     }
 
     static func openLiveVoice(_ voice: VoiceModel, prepare: () -> Void) {
-        guard voice.canTalkLive else { voice.keyAsked = true; return }
+        guard voice.canStartTalkUnattended else { voice.keyAsked = true; return }
         guard !voice.isOn else { return }
         prepare()
         Task { await voice.start(captureOpening: true) }
@@ -638,7 +638,9 @@ struct RootView: View {
         detailsOpen = false
         if let handoff = AskPoki.liveSessionID { show(.session(handoff)); return }
         show(.chat)
-        guard request != .show, !chat.running, ChatModel.delegatedBusy == nil, !model.voice.isOn else { return }
+        // A bot's task runs headless and short: it does not keep the owner's voice out (a spoken request
+        // waits for it, a live talk runs beside it); any other task under way does.
+        guard request != .show, !chat.running, ChatModel.delegatedBusy == nil || ScreenControl.botTaskHeadless, !model.voice.isOn else { return }
         if case .recoverTalk(let id) = request {
             retryScheduled = true
             AppLog.shared.add("voice", "Ishoki Voice: active scene received retry")
@@ -650,16 +652,16 @@ struct RootView: View {
                     guard PokiEntry.shared.claimTalkRecovery(id),
                           UIApplication.shared.applicationState == .active,
                           AVAudioApplication.shared.recordPermission == .granted,
-                          !model.pairingUnderWay, !FirstRun.isDue(), model.voice.canTalkLive,
-                          !chat.running, ChatModel.delegatedBusy == nil, AskPoki.liveSessionID == nil else { return false }
+                          !model.pairingUnderWay, !FirstRun.isDue(), model.voice.canStartTalkUnattended,
+                          !chat.running, ChatModel.delegatedBusy == nil || ScreenControl.botTaskHeadless, AskPoki.liveSessionID == nil else { return false }
                     model.prepareForTask()
                     return true
                 })
             }
             return
         }
-        // Without a live voice (no OpenAI key, no voice bridge) Talk opens the message field instead.
-        if model.voice.canTalkLive { openLiveVoice() } else { MessageFieldAsk.shared.ask() }
+        // Without a way to talk (no live voice and no hands-free dictation) Talk opens the message field instead.
+        if model.voice.canStartTalkUnattended { openLiveVoice() } else { MessageFieldAsk.shared.ask() }
     }
 
     /// The conversation `id` left the list. When it is the one in the chat, the chat stops its task and

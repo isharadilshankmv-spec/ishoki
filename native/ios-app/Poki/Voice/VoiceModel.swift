@@ -1196,6 +1196,12 @@ final class VoiceModel {
 
     private func handleExternalAudio(_ event: VoiceAudioSessionMonitor.ExternalAudioEvent) {
         guard hasActiveStandardVoiceAudio else { return }
+        // Listen Over Music: music starting in another app is what the hands-free talk is for, not a
+        // reason to end it (the dictation's own observer keeps listening too).
+        if Self.listensOn(over: event, dictationOverMusic: dictation?.overMusic) {
+            log.add("voice", "other audio began; the hands-free talk listens on over it")
+            return
+        }
         if hasRunningVoiceTask {
             yieldAudioForExternalMedia(event)
             return
@@ -1208,6 +1214,12 @@ final class VoiceModel {
             log.add("voice", "ending voice session because external media audio began")
             stop(immediately: true)
         }
+    }
+
+    /// Other audio beginning does not end a dictation talk that listens over music. An interruption
+    /// (a call, Siri, an alarm) still does: iOS takes the microphone away for it.
+    nonisolated static func listensOn(over event: VoiceAudioSessionMonitor.ExternalAudioEvent, dictationOverMusic: Bool?) -> Bool {
+        event == .secondaryAudioSilencedBegan && dictationOverMusic == true
     }
 
     private func yieldAudioForExternalMedia(_ event: VoiceAudioSessionMonitor.ExternalAudioEvent) {
@@ -1295,6 +1307,13 @@ final class VoiceModel {
             return ModelKeys.hasUsableKey(in: storage) || rehearsing
         }
         return usesChatGPTSubscription || VoiceDirect.apiKey(in: storage) != nil || bridge != nil || rehearsing
+    }
+
+    /// A talk can start without Ishoki in front (Siri, the Action Button, a control, a link): a live
+    /// conversation, or hands-free dictation, which listens and answers by itself like one. Hold-to-talk
+    /// dictation cannot: it needs the button.
+    var canStartTalkUnattended: Bool {
+        canTalkLive || (VoiceHandsFree.isOn(in: storage) && VoiceDirect.canDictate(in: storage))
     }
 
     var usesChatGPTSubscription: Bool {
@@ -1388,9 +1407,15 @@ final class VoiceModel {
     /// may run.
     @ObservationIgnored private var handsFreeEndpoint: Task<Void, Never>?
     @ObservationIgnored private var handsFreeLongest: Task<Void, Never>?
-    /// When hands-free recognition last ended without a word (uptime seconds), to stop a request that
-    /// keeps ending at once.
-    @ObservationIgnored private var handsFreeSilentEnds: [TimeInterval] = []
+    /// Hands-free requests that ended without a word: a quiet room listens on, recognition that keeps
+    /// dying at once ends the talk (HandsFreeSilentEnds).
+    @ObservationIgnored private var handsFreeSilent = HandsFreeSilentEnds()
+    /// The short wait before listening again after a request died at once.
+    @ObservationIgnored private var handsFreeRetry: Task<Void, Never>?
+    /// The words of the request so far, as last heard: the pause that sends it counts from the last change.
+    @ObservationIgnored private var handsFreeLastHeard = ""
+    /// Listens again if the end of a spoken answer is never reported (guardSpeaking).
+    @ObservationIgnored private var speakingGuard: Task<Void, Never>?
     /// The owner ended the talk by voice ("goodbye", "stop listening", "close the app"): AppModel ends
     /// it as the owner's own Stop does. Ishoki itself stays open.
     var onOwnerEndedTalk: (@MainActor () -> Void)?
@@ -2101,6 +2126,8 @@ final class VoiceModel {
         }
         handsFreeEndpoint?.cancel()
         handsFreeLongest?.cancel()
+        handsFreeRetry?.cancel()
+        speakingGuard?.cancel()
         fastVoiceSpeech.stop()
         if usesLive, !usesCodexLive, ready, let link {
             ready = false
@@ -2612,6 +2639,7 @@ final class VoiceModel {
         let saidAt = time.moment()
         handsFreeEndpoint?.cancel()
         handsFreeLongest?.cancel()
+        handsFreeRetry?.cancel()
         return Task {
             let text = await read()
             guard self.dictation === dictation else { return }
@@ -2659,21 +2687,30 @@ final class VoiceModel {
             recordHeard(at: time.moment(), transcript: text)
             if lines.last?.text != text { lines.append(VoiceLine(role: .you, text: text)) }
             if hasPendingOnDeviceApproval, VoiceTaskRelationClassifier.isSpokenAffirmation(text) {
-                let notice = AppLocalization.text(LocalizedStringResource("An approval is waiting for you."))
-                lines.append(VoiceLine(role: .note, text: notice))
                 log.add("voice", "dictation refused spoken confirmation while on-device approval waits")
-                phase = .listening
-                resumeHandsFree(dictation)
+                noticeAloud(AppLocalization.text(LocalizedStringResource("An approval is waiting for you.")), dictation)
                 return
             }
             guard let chat = AskPoki.chat else {
                 // The microphone goes off with the talk (hands-free kept it on).
-                dictation.cancel()
-                holdingMicrophone = false
-                phase = .lost(VoiceError.noBridge.words)
+                endDictationAsLost(dictation, VoiceError.noBridge.words)
                 return
             }
-            if chat.running { lines.append(VoiceLine(role: .note, text: AppLocalization.text(LocalizedStringResource("Poki is still on the last task.")))); phase = .listening; resumeHandsFree(dictation); return }
+            if chat.running {
+                noticeAloud(AppLocalization.text(LocalizedStringResource("Poki is still on the last task.")), dictation)
+                return
+            }
+            // A bot's task is under way (bots' tasks never use the screen and are short): the owner's
+            // request waits for it instead of being turned away. Still under way after the wait, the
+            // chat says so below, and that is what is spoken.
+            if ChatModel.delegatedBusy != nil {
+                await waitForBotTask(dictation)
+                guard self.dictation === dictation else { return }
+                if chat.running {
+                    noticeAloud(AppLocalization.text(LocalizedStringResource("Poki is still on the last task.")), dictation)
+                    return
+                }
+            }
             let before = chat.entries.count
             let callsBefore = chat.calls.count
             let chatStarted = time.moment()
@@ -2747,8 +2784,8 @@ final class VoiceModel {
                 }
             }
             clock.record(.delivered, at: chatFinished)
-            let reply = added.compactMap { entry -> String? in if case .poki(let t) = entry.kind { return t }; return nil }.last
-                ?? AppLocalization.text(LocalizedStringResource("Done."))
+            // Ishoki's answer; when the request did not run or failed, why; "Done." only when neither.
+            let reply = VoiceHandsFree.spokenResult(of: added.map(\.kind), done: AppLocalization.text(LocalizedStringResource("Done.")))
             clock.reply = reply
             lines.append(VoiceLine(role: .poki, text: reply))
             if quietMode || muted {
@@ -2760,9 +2797,91 @@ final class VoiceModel {
                 recordSpokenAnswer(at: time.moment())
                 // An "on it" still being said gives way to the answer.
                 dictation.stopSpeaking()
-                dictation.speak(reply.replacingOccurrences(of: "**", with: ""))
+                let words = reply.replacingOccurrences(of: "**", with: "")
+                dictation.speak(words)
+                guardSpeaking(dictation, words)
             }
         }
+    }
+
+    /// A short line the owner should know about. Hands-free it is also said (the owner may be driving,
+    /// not looking at the screen), and the talk listens again once it has been; otherwise it only
+    /// shows, as before.
+    private func noticeAloud(_ words: String, _ dictation: Dictation) {
+        lines.append(VoiceLine(role: .note, text: words))
+        guard dictation.handsFree, !quietMode, !muted else {
+            phase = .listening
+            resumeHandsFree(dictation)
+            return
+        }
+        phase = .speaking
+        dictation.stopSpeaking()
+        dictation.speak(words)
+        guardSpeaking(dictation, words)
+    }
+
+    /// The talk cannot go on (no chat, the microphone or speech recognition failed): it ends, with why
+    /// on screen. The dictation is let go, so the talk no longer counts as on and the next start (the
+    /// button, Siri, the Action Button) begins a new one instead of finding one "already listening".
+    private func endDictationAsLost(_ dictation: Dictation, _ reason: String) {
+        handsFreeEndpoint?.cancel()
+        handsFreeLongest?.cancel()
+        handsFreeRetry?.cancel()
+        speakingGuard?.cancel()
+        dictation.cancel()
+        if self.dictation === dictation { self.dictation = nil }
+        holdingMicrophone = false
+        setLost(reason, session: session)
+    }
+
+    /// A bot's task is under way: waits for it to end, up to VoiceHandsFree.botTaskWait, saying once
+    /// that it is waiting when that takes more than a moment.
+    private func waitForBotTask(_ dictation: Dictation) async {
+        log.add("voice", "dictation: a bot's task is under way; the spoken request waits for it")
+        var notice: Task<Void, Never>?
+        if dictation.handsFree, !quietMode, !muted {
+            notice = Task { [weak self, weak dictation, time] in
+                await time.sleep(VoiceHandsFree.botTaskWaitNoticeAfter)
+                guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .thinking,
+                      ChatModel.delegatedBusy != nil else { return }
+                dictation.speak(VoiceHandsFree.botTaskWaitNotice)
+            }
+        }
+        defer { notice?.cancel() }
+        let started = ContinuousClock.now
+        while ChatModel.delegatedBusy != nil, self.dictation === dictation,
+              ContinuousClock.now - started < VoiceHandsFree.botTaskWait {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        }
+    }
+
+    /// The answer is being said. Hearing that it finished is what makes the talk listen again; if that
+    /// never comes (the synthesizer went quiet without saying so), the talk listens again by itself once
+    /// nothing has been said for a few seconds, and at the latest after VoiceHandsFree.longestSpeech.
+    private func guardSpeaking(_ dictation: Dictation, _ words: String) {
+        speakingGuard?.cancel()
+        speakingGuard = Task { [weak self, weak dictation, time] in
+            let limit = VoiceHandsFree.longestSpeech(for: words)
+            var waited = Duration.zero
+            var quiet = 0
+            while waited < limit, quiet < 3 {
+                await time.sleep(.seconds(1))
+                waited += .seconds(1)
+                guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .speaking else { return }
+                quiet = dictation.isSpeaking ? 0 : quiet + 1
+            }
+            guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .speaking else { return }
+            self.log.add("voice", "dictation: the end of the spoken answer was not reported; listening again")
+            self.finishedSpeaking(dictation)
+        }
+    }
+
+    /// What was being said has been said: hands-free listens for the next request.
+    private func finishedSpeaking(_ dictation: Dictation) {
+        speakingGuard?.cancel()
+        phase = .listening
+        if resumeHandsFree(dictation) { return }
+        if inBackground { stop() }
     }
 
     private func startDictation(session number: Int, canStartBackgroundCapture: (@MainActor () -> Bool)?) async {
@@ -2809,33 +2928,41 @@ final class VoiceModel {
             if self.dictationDraftLine, self.lines.last?.role == .you { self.lines.removeLast() }
             self.lines.append(VoiceLine(role: .you, text: text))
             self.dictationDraftLine = true
-            if dictation.handsFree { self.scheduleHandsFreeEndpoint(dictation) }
+            // The pause that sends the request counts from the last new word: the same words reported
+            // again (iOS repeats a result while it hears only noise or music) do not put it off.
+            let changed = text != self.handsFreeLastHeard
+            self.handsFreeLastHeard = text
+            if dictation.handsFree, changed { self.scheduleHandsFreeEndpoint(dictation) }
         }
         dictation.onRecognitionEnded = { [weak self, weak dictation] heardWords in
             guard let self, let dictation, self.dictation === dictation, self.phase == .hearing else { return }
             if heardWords {
+                self.handsFreeSilent.heardWords()
                 self.finishDictation(dictation, read: dictation.finish)
-            } else {
-                // iOS ended a silent request: listen on with a new one. Requests that end at once again and
-                // again (speech recognition off or out of reach) end the talk with why, not a busy loop.
-                let at = ProcessInfo.processInfo.systemUptime
-                self.handsFreeSilentEnds = self.handsFreeSilentEnds.filter { at - $0 < 8 } + [at]
-                if self.handsFreeSilentEnds.count >= 4 {
-                    self.handsFreeSilentEnds = []
-                    self.log.add("voice", "hands-free: recognition ended at once 4 times in 8 s; the talk stops")
-                    dictation.cancel()
-                    self.holdingMicrophone = false
-                    self.phase = .lost(AppLocalization.text(LocalizedStringResource("Ishoki stopped listening because speech recognition kept failing. Check the connection, or turn on Siri & Dictation in Settings, then start again.")))
-                    return
-                }
+                return
+            }
+            // iOS ended a request without a word. A quiet room listens on with a new one; requests that
+            // die at once again and again (speech recognition off or out of reach) end the talk with why.
+            let ended = dictation.endedRequest
+            switch self.handsFreeSilent.ended(ended) {
+            case .giveUp:
+                self.log.add("voice", "hands-free: speech recognition cannot go on (\(ended.summary)); the talk stops")
+                self.endDictationAsLost(dictation, AppLocalization.text(LocalizedStringResource("Ishoki stopped listening because speech recognition kept failing. Check the connection, or turn on Siri & Dictation in Settings, then start again.")))
+            case .listenAgain(after: .none):
                 self.resumeHandsFree(dictation)
+            case .listenAgain(after: .some(let wait)):
+                self.log.add("voice", "hands-free: a request ended at once (\(ended.summary)); listening again after a short wait")
+                self.handsFreeRetry?.cancel()
+                self.handsFreeRetry = Task { [weak self, weak dictation, time = self.time] in
+                    await time.sleep(wait)
+                    guard !Task.isCancelled, let self, let dictation, self.dictation === dictation, self.phase == .hearing else { return }
+                    self.resumeHandsFree(dictation)
+                }
             }
         }
         dictation.onSpoken = { [weak self, weak dictation] in
             guard let self, let dictation, self.dictation === dictation, self.phase == .speaking else { return }
-            self.phase = .listening
-            if self.resumeHandsFree(dictation) { return }
-            if self.inBackground { self.stop() }
+            self.finishedSpeaking(dictation)
         }
         dictation.onAudioInterrupted = { [weak self, weak dictation] in
             guard let self, let dictation, self.dictation === dictation else { return }
@@ -2861,6 +2988,8 @@ final class VoiceModel {
     private func beginHandsFreeHearing(_ dictation: Dictation) {
         handsFreeEndpoint?.cancel()
         handsFreeLongest?.cancel()
+        handsFreeRetry?.cancel()
+        handsFreeLastHeard = ""
         guard dictation.handsFree else { return }
         handsFreeLongest = Task { [weak self, weak dictation, time] in
             await time.sleep(VoiceHandsFree.longestRequest)
@@ -2889,9 +3018,7 @@ final class VoiceModel {
         } catch {
             log.add("voice", "hands-free could not listen again code=\((error as NSError).code)")
             // The microphone goes off with the talk.
-            dictation.cancel()
-            holdingMicrophone = false
-            phase = .lost(VoiceError.reason(for: error))
+            endDictationAsLost(dictation, VoiceError.reason(for: error))
             return false
         }
     }
@@ -2901,6 +3028,8 @@ final class VoiceModel {
     private func endTalkByVoice(_ dictation: Dictation?) {
         handsFreeEndpoint?.cancel()
         handsFreeLongest?.cancel()
+        handsFreeRetry?.cancel()
+        speakingGuard?.cancel()
         let end: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
             if let onOwnerEndedTalk = self.onOwnerEndedTalk { onOwnerEndedTalk() } else { self.stop() }
@@ -2917,6 +3046,7 @@ final class VoiceModel {
     func stopTalking() {
         if let dictation {
             // A cut-off answer never says it finished, so hands-free listens again here.
+            speakingGuard?.cancel()
             dictation.stopSpeaking()
             if phase == .speaking { phase = .listening; resumeHandsFree(dictation) }
             return

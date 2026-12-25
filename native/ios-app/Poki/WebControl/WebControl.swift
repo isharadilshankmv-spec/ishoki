@@ -223,12 +223,19 @@ final class WebControl {
         }
         if headless { ScreenControl.beginHeadlessTask() }
         defer { if headless { ScreenControl.endHeadlessTask() } }
+        // Claim the phone now, before the network report: a message the owner sends meanwhile must wait
+        // for this task (or see it busy), never run headless beside it as if it were the bot's.
+        guard ChatModel.reserveDelegated(requester: "Web Control") else {
+            await report(id, saved, ["type": "status", "status": "failed", "text": "\(saved.deviceName) is busy with another task. Try again when it is done."])
+            return
+        }
+        defer { ChatModel.releaseDelegated() }
         state = .working(task)
         AppLog.shared.add("web", "task from Web Control (\(task.count) characters)\(headless ? ", headless" : "")")
         await report(id, saved, ["type": "status", "status": "running", "text": "Started on \(saved.deviceName) with \(ModelKeys.selectedProvider.rawValue)\(headless ? ", headless (no screen)" : "")."])
 
         let chat = ChatModel(app: app, kind: .handoff, requester: "Web Control", sessionID: SessionStore.shared.handoffID(for: nil))
-        let job = Task { @MainActor in await chat.runDelegated(task) }
+        let job = Task { @MainActor in await chat.runDelegated(task, reserved: true) }
 
         // Forward finished plan steps while the task runs, and pass on Stop from the page.
         let progress = StepWatch()

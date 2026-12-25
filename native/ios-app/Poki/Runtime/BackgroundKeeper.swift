@@ -219,9 +219,13 @@ final class BackgroundKeeper: NSObject, CLLocationManagerDelegate {
     }
 
     func endRecordingIntent() {
-        recordingIntents -= 1
-        // If the talk ended, the next session/history ensure() can restore playback.
-        // A continuing recording releases its own hold through resumeAudio().
+        recordingIntents = max(0, recordingIntents - 1)
+        // The intent has unwound. If the talk it started has already ended and nothing else holds the
+        // microphone, silence comes back now: a talk that fails inside the intent ends before its own
+        // resumeAudio(), which then found the intent still unwinding. A continuing talk keeps
+        // microphoneHeld, and releases its own hold through resumeAudio().
+        guard isOn, !audioPaused, !audio.isOn else { return }
+        startAudio()
     }
 
     func pauseAudio() {
