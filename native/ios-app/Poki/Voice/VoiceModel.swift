@@ -1580,7 +1580,16 @@ final class VoiceModel {
         if fastVoiceEnabled, !ScreenControl.ownerAllowed, appAudio == nil, !rehearsing {
             log.add("voice", "Headless Mode is on: Standard Voice instead of Fast Voice")
         }
-        if fastVoiceEnabled, ScreenControl.ownerAllowed, appAudio == nil, !rehearsing {
+        // No account can run Standard Voice live (no OpenAI or Gemini key with live voice on, no live
+        // custom endpoint, no ChatGPT voice, no Mac bridge), as with only a chat-only custom endpoint:
+        // Standard Voice could only dictate one held message, so the talk is Fast Voice, which hears
+        // on the device and works through the chat model, hands-free.
+        let noLiveStandardVoice = VoiceDirect.apiKey(in: storage) == nil && !usesChatGPTSubscription && bridge == nil
+        let fastInstead = !fastVoiceEnabled && noLiveStandardVoice && microphone && ModelKeys.hasUsableKey(in: storage)
+        if fastInstead, ScreenControl.ownerAllowed, appAudio == nil, !rehearsing {
+            log.add("voice", "no live voice account: Fast Voice instead of Standard Voice dictation")
+        }
+        if fastVoiceEnabled || fastInstead, ScreenControl.ownerAllowed, appAudio == nil, !rehearsing {
             return await startFastVoice(
                 session: number,
                 microphone: microphone,
