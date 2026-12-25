@@ -106,6 +106,13 @@ final class AppPickerTests: XCTestCase {
         XCTAssertEqual(inlineChinese?.triggerLength, 2)
         XCTAssertEqual(inlineChinese?.query, "m")
         XCTAssertNil(AppPickerCatalog.mentionState(input: "user@m", mentionReady: true, adding: false, language: .simplifiedChinese, dynamicApps: []))
+        for address in ["user@example.com", "foo.bar@trip.com", "hello@wecom.cn", "https://example.com", "www.trip.com/hotels", "example.org", "sub.domain.io"] {
+            XCTAssertNil(AppPickerCatalog.mentionState(input: address, mentionReady: true, adding: false, language: .simplifiedChinese, dynamicApps: []), address)
+        }
+        let commaSeparated = AppPickerCatalog.mentionState(input: "user@example.com,weco", mentionReady: true, adding: false, language: .simplifiedChinese, dynamicApps: [])
+        XCTAssertEqual(commaSeparated?.isExplicit, false)
+        XCTAssertEqual(commaSeparated?.query, "weco")
+        XCTAssertTrue(commaSeparated?.matches.contains { $0.id == "com.tencent.ww" } ?? false)
 
         // Explicit `@xyz` keeps compact empty state instead of disappearing.
         let emptyAt = AppPickerCatalog.mentionState(input: "帮我用 @xyz", mentionReady: true, adding: false, language: .simplifiedChinese, dynamicApps: [])

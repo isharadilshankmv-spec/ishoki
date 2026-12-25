@@ -127,6 +127,24 @@ def make_paired_rounds(baseline_specs: list[dict], candidate_specs: list[dict]) 
 
 
 class VoiceSpeedCompareTests(unittest.TestCase):
+    def test_speedup_requires_verified_pairs_for_every_sample(self):
+        for case in ("undersampled", "disjoint"):
+            with self.subTest(case=case):
+                records = []
+                for rnd in range(1, 11 if case == "disjoint" else 6):
+                    sides = ("baseline", "candidate") if rnd % 2 else ("candidate", "baseline")
+                    for sid in (["only"] if case == "disjoint" else ["complete", "sparse"]):
+                        for side in sides:
+                            verified = (rnd <= 5 if side == "baseline" else rnd > 5) if case == "disjoint" else sid == "complete" or rnd == 1
+                            records.append(make_record(
+                                side=side, round_num=rnd, order_index=len(records), sample_id=sid,
+                                target_confirmed=verified,
+                                target_confirmed_ms=(1200 if side == "baseline" else 800) if verified else None,
+                            ))
+                result = MOD.evaluate_comparison(records)
+                self.assertEqual(result["overall_verdict"], "not_faster")
+                self.assertTrue(any("insufficient_verified_runs" in reason for reason in result["overall_reasons"]))
+
     def test_sample_manifest_validates_all_required_dimensions_via_cli(self):
         proc = subprocess.run(
             [sys.executable, str(SCRIPT_PATH), "validate", "--samples", str(SAMPLES_PATH)],
@@ -204,6 +222,30 @@ class VoiceSpeedCompareTests(unittest.TestCase):
         self.assertIn("80.0% (4/5)", report)
         self.assertIn("100.0% (5/5)", report)
         self.assertIsNone(re.search(r"\b\d+(?:\.\d+)?x\s+faster\b", report, re.I))
+
+    def test_report_rejects_nonfinite_negative_and_boolean_latencies_via_cli(self):
+        for group, metric in [("milestones_ms", "target_confirmed_ms"),
+                              ("derived_ms", "wall_ms"), ("host_ms", "phone_local_ms")]:
+            for invalid in (-100, float("nan"), float("inf"), True):
+                with self.subTest(metric=metric, invalid=invalid), tempfile.TemporaryDirectory() as tmp:
+                    records = make_paired_rounds(
+                        [{"target_confirmed_ms": 1200}] * 5,
+                        [{"target_confirmed_ms": 800}] * 5,
+                    )
+                    for record in records:
+                        if record["side"] == "candidate":
+                            record[group][metric] = invalid
+                    root = Path(tmp)
+                    input_path, output_path = root / "measurements.jsonl", root / "report.md"
+                    input_path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+                    proc = subprocess.run(
+                        [sys.executable, str(SCRIPT_PATH), "report", "--input", str(input_path),
+                         "--out", str(output_path), "--exit-on-not-faster"],
+                        text=True, capture_output=True, timeout=15,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn(f"{metric} must be a finite non-negative number", proc.stderr)
+                    self.assertFalse(output_path.exists(), "Invalid timings must not produce a comparison report")
 
     def test_report_counts_only_independent_paired_observations_via_cli(self):
         records = make_paired_rounds(
@@ -470,6 +512,27 @@ class VoiceSpeedCompareTests(unittest.TestCase):
         self.assertIsNone(legacy["milestones_ms"]["target_confirmed_ms"])
         self.assertFalse(legacy["target_confirmed"])
         self.assertFalse(legacy["verified_success"])
+
+    def test_bridge_success_keeps_observed_app_failures_and_timeouts(self):
+        sample = MOD.load_samples_manifest(SAMPLES_PATH)["samples"][0]
+        report = {"ok": True, "reply": "Done", "calls": ["do"],
+                  "ms": {"said": 0, "first_effective_action": 100, "target_confirmed": 200, "spoken": 300}}
+        for event, timeout in [("12:00:01.000 [voice] realtime error: upstream disconnected", False),
+                               ("12:00:00.000 [voice] tool do {}\n12:00:01.000 [voice] tool do failed | chars=0", False),
+                               ("", True), ("", False)]:
+            with self.subTest(event=event, timeout=timeout):
+                parsed = MOD.parse_poki_log(event, entry_mode="bridge_replay", sample=sample, timed_out=timeout)
+                record = MOD.record_from_bridge_report(
+                    report, side="candidate", build_label="candidate", commit_sha="candidate", changed_variable="test",
+                    round_num=1, order_index=0, sample=sample, log_parsed=parsed,
+                )
+                has_failure = bool(event) or timeout
+                self.assertEqual(record["verified_success"], not has_failure)
+                self.assertEqual(record["timeout"], timeout)
+                self.assertEqual(record["status"], "timeout" if timeout else "failed" if event else "ok")
+                if has_failure:
+                    self.assertTrue(record["error"])
+                self.assertEqual(record["milestones_ms"]["target_confirmed_ms"], 200)
 
     def test_ingest_bridge_honors_timestamps_honest_failures_legacy_reports_and_false_completions(self):
         def base_row(sec: int) -> dict:

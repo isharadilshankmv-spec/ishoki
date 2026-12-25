@@ -23,14 +23,14 @@ struct MacForwardEndpoint: Equatable, Hashable, Sendable {
             return nil
         }
         components.scheme = scheme
-        var normalizedPath = components.path
+        var normalizedPath = components.percentEncodedPath
         while normalizedPath.count > 1 && normalizedPath.hasSuffix("/") {
             normalizedPath.removeLast()
         }
         if normalizedPath.isEmpty || normalizedPath == "/" {
             normalizedPath = "/mcp"
         }
-        components.path = normalizedPath
+        components.percentEncodedPath = normalizedPath
         guard let normalizedURL = components.url else { return nil }
         self.mcpURL = normalizedURL
     }

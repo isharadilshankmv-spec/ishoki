@@ -146,9 +146,14 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
     private let underlying: any ProviderHTTPClient
 
     private let lock = NSLock()
-    private var lastStatus: Int?
-    private var requestStartedAt: TimeInterval = ProcessInfo.processInfo.systemUptime
-    private var recordedDiagnosticForCurrentRequest = false
+    // Mutable fields are guarded by the client's lock.
+    private final class RequestDiagnostic: @unchecked Sendable {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        var status: Int?
+        var recorded = false
+    }
+
+    private var latestRequest = RequestDiagnostic()
 
     init(
         flow: String,
@@ -174,21 +179,22 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
         _ request: URLRequest,
         timeoutPolicy: ProviderHTTPTimeoutPolicy
     ) async throws -> ProviderHTTPResponse {
-        let started = ProcessInfo.processInfo.systemUptime
-        lock.withLock {
-            requestStartedAt = started
-            lastStatus = nil
-            recordedDiagnosticForCurrentRequest = false
-        }
+        let diagnostic = RequestDiagnostic()
+        let started = diagnostic.startedAt
+        lock.withLock { latestRequest = diagnostic }
 
         let response: ProviderHTTPResponse
         do {
             response = try await underlying.send(request, timeoutPolicy: timeoutPolicy)
         } catch {
-            let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
             let nsError = error as NSError
+            if error is CancellationError
+                || (nsError.domain == NSURLErrorDomain && nsError.code == URLError.cancelled.rawValue) {
+                throw error
+            }
+            let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
             let status = (error as? ProviderError)?.providerStatusCode
-            recordOnce(
+            recordOnce(diagnostic,
                 phase: "connect_or_headers",
                 httpStatus: status,
                 errorDomain: nsError.domain,
@@ -199,7 +205,7 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
             throw error
         }
 
-        lock.withLock { lastStatus = response.statusCode }
+        lock.withLock { diagnostic.status = response.statusCode }
 
         if (200..<300).contains(response.statusCode) {
             let statusCode = response.statusCode
@@ -213,7 +219,7 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
                     } catch {
                         let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
                         let nsError = error as NSError
-                        self.recordOnce(
+                        self.recordOnce(diagnostic,
                             phase: "stream_body",
                             httpStatus: statusCode,
                             errorDomain: nsError.domain,
@@ -247,7 +253,7 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
                     }
                     let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
                     let bodyText = String(decoding: captured, as: UTF8.self)
-                    self.recordOnce(
+                    self.recordOnce(diagnostic,
                         phase: "response_status",
                         httpStatus: statusCode,
                         errorDomain: nil,
@@ -261,7 +267,7 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
                     let nsError = error as NSError
                     let bodyText = String(decoding: captured, as: UTF8.self)
                     let detail = bodyText.isEmpty ? error.localizedDescription : "\(bodyText) (\(error.localizedDescription))"
-                    self.recordOnce(
+                    self.recordOnce(diagnostic,
                         phase: "response_status",
                         httpStatus: statusCode,
                         errorDomain: nsError.domain,
@@ -284,9 +290,9 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
     /// Records a fallback error when a 2xx SSE stream ends with an in-band model error event and no
     /// HTTP/transport error was already logged for the request.
     func recordFallbackModelError(_ message: String) {
-        let (started, status) = lock.withLock { (requestStartedAt, lastStatus) }
-        let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
-        recordOnce(
+        let (diagnostic, status) = lock.withLock { (latestRequest, latestRequest.status) }
+        let elapsedMs = Int((ProcessInfo.processInfo.systemUptime - diagnostic.startedAt) * 1000)
+        recordOnce(diagnostic,
             phase: "model_error",
             httpStatus: status,
             errorDomain: nil,
@@ -297,6 +303,7 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
     }
 
     private func recordOnce(
+        _ diagnostic: RequestDiagnostic,
         phase: String,
         httpStatus: Int?,
         errorDomain: String?,
@@ -305,8 +312,8 @@ final class LocalModelDiagnosticHTTPClient: ProviderHTTPClient, @unchecked Senda
         rawErrorText: String
     ) {
         let shouldWrite = lock.withLock { () -> Bool in
-            guard !recordedDiagnosticForCurrentRequest else { return false }
-            recordedDiagnosticForCurrentRequest = true
+            guard !diagnostic.recorded else { return false }
+            diagnostic.recorded = true
             return true
         }
         guard shouldWrite else { return }

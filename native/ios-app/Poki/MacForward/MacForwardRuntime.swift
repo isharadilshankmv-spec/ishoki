@@ -149,6 +149,7 @@ final class MacForwardRuntime {
     private(set) var configRevision: Int = 0
     private(set) var probeState: MacForwardProbeState = .idle
     @ObservationIgnored private var registeredSessionTools: Set<String> = []
+    @ObservationIgnored private var sessionConfigRevision = 0
     @ObservationIgnored private var pairingGeneration = 0
     @ObservationIgnored private var probeGeneration = 0
     @ObservationIgnored private var activePairingTask: Task<MacForwardPairingStatus, Never>?
@@ -294,6 +295,7 @@ final class MacForwardRuntime {
 
     func activateSession(_ snapshot: MacForwardSessionSnapshot) {
         sessionSnapshot = snapshot
+        sessionConfigRevision = configRevision
         registeredSessionTools = Set(snapshot.registeredToolNames)
     }
 
@@ -306,6 +308,14 @@ final class MacForwardRuntime {
             sessionSnapshot = .unpaired
             AppLog.shared.add("voice", "mac forward call refused: unpaired")
             return (MacForwardError.unpaired.modelReport, true, nil)
+        }
+
+        let endpoint: MacForwardEndpoint? = switch sessionSnapshot {
+        case .ready(let endpoint, _), .unavailable(let endpoint, _): endpoint
+        case .unpaired: nil
+        }
+        guard sessionConfigRevision == configRevision, endpoint == config.endpoint else {
+            return ("error: The paired Mac configuration changed. Nothing ran on the Mac. End and restart the voice conversation to load its tools.", true, nil)
         }
 
         if name == MacReceivedDocument.shareTool, handlesTool(name) {

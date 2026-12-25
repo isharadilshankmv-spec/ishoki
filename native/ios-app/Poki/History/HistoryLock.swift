@@ -15,7 +15,12 @@ import notify
 /// history.
 @MainActor
 final class HistoryLock: ObservableObject {
-    static let shared = HistoryLock(boundary: .live, agentGrantChanged: HistoryCapture.setAgentHistoryUnlocked, deferProbe: true)
+    static let shared: HistoryLock = {
+        #if DEBUG
+        if SensesHomeUITestFixture.active { return SensesHomeUITestFixture.lock() }
+        #endif
+        return HistoryLock(boundary: .live, agentGrantChanged: HistoryCapture.setAgentHistoryUnlocked, deferProbe: true)
+    }()
 
     enum State: Equatable {
         case locked

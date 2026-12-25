@@ -11,30 +11,46 @@ private final class FakeSignerTransport {
     /// The next teams answer fails with teamsError, the ones after it go through.
     var teamsFailsOnce = false
     var signInError: SignerError?
+    var installError: SignerError?
+    var statusError: SignerError?
+    var failStatusAfterPrepare: SignerError?
     var finishClearsPendingAndRequiresReauth = false
     var holdTeams = false
+    var preparedBundleID: String
+    var preparedTeamID: String?
+    var autoSelectTeamOnPrepare: String?
+    var switchAppleIDOnPrepare: String?
+    var pendingAppleID: String?
     private var heldTeams: [CheckedContinuation<Void, Never>] = []
     private(set) var ops: [String] = []
+    private(set) var requests: [[String: Any]] = []
 
     init(
         signedIn: Bool = true,
         needsCode: Bool = false,
         rateLimited: Bool = false,
         latestVersion: String = "0.0.1",
-        latestBuild: String = "1"
+        latestBuild: String = "1",
+        appleID: String = "tester@example.com",
+        teamID: String? = "TEAMID1234",
+        preparedBundleID: String = Bundle.main.bundleIdentifier ?? "nz.zheha.poki",
+        preparedTeamID: String? = "TEAMID1234"
     ) {
-        self.statusValue = [
+        var status: [String: Any] = [
             "signed_in": signedIn,
             "needs_code": needsCode,
             "rate_limited": rateLimited,
-            "apple_id": "tester@example.com",
+            "apple_id": appleID,
             "name": "Tester",
-            "team_id": "TEAMID1234",
             "keeps_password": true,
             "anisette": "https://ani.example.com",
             "channel": "beta",
             "channels": [["id": "beta", "title": "Beta"]],
         ]
+        if let teamID { status["team_id"] = teamID }
+        self.statusValue = status
+        self.preparedBundleID = preparedBundleID
+        self.preparedTeamID = preparedTeamID
         self.latestValue = [
             "tag": "app-\(latestVersion)-beta.\(latestBuild)",
             "version": latestVersion,
@@ -52,8 +68,10 @@ private final class FakeSignerTransport {
     func send(_ request: [String: Any], _ progress: (@Sendable ([String: Any]) -> Void)?) async throws -> Data {
         let op = request["op"] as? String ?? ""
         ops.append(op)
+        requests.append(request)
         switch op {
         case "status":
+            if let statusError { throw statusError }
             return try JSONSerialization.data(withJSONObject: ["v": statusValue])
         case "check_update":
             return try JSONSerialization.data(withJSONObject: ["v": latestValue])
@@ -65,30 +83,46 @@ private final class FakeSignerTransport {
                 if teamsFailsOnce { self.teamsError = nil }
                 throw teamsError
             }
+            let activeTeam = statusValue["team_id"] as? String ?? "TEAMID1234"
             return try JSONSerialization.data(withJSONObject: [
-                "v": [["team_id": "TEAMID1234", "name": "Tester", "kind": "Individual", "is_free": true]],
+                "v": [["team_id": activeTeam, "name": "Tester", "kind": "Individual", "is_free": true]],
             ])
         case "prepare":
             if let prepareError { throw prepareError }
-            return try JSONSerialization.data(withJSONObject: [
-                "v": [
-                    "kind": request["kind"] as? String ?? "update",
-                    "ipa": "/tmp/nonexistent-poki.ipa",
-                    "bundle_id": "nz.zheha.poki.TEAMID1234",
-                    "version": latestValue["version"] ?? "9.9.9",
-                    "build": latestValue["build"] ?? "999",
-                    "tag": latestValue["tag"] ?? "app-9.9.9",
-                    "team_name": "Tester",
-                    "team_is_free": true,
-                    "profile_expires_at": 4_102_444_800,
-                    "prepared_at": 1_700_000_000,
-                ],
-            ])
+            if let autoTeam = autoSelectTeamOnPrepare {
+                statusValue["team_id"] = autoTeam
+            }
+            if let switched = switchAppleIDOnPrepare {
+                statusValue["apple_id"] = switched
+            }
+            if let nextStatusError = failStatusAfterPrepare {
+                statusError = nextStatusError
+            }
+            var prepared: [String: Any] = [
+                "kind": request["kind"] as? String ?? "update",
+                "ipa": "/tmp/nonexistent-poki.ipa",
+                "bundle_id": preparedBundleID,
+                "version": latestValue["version"] ?? "9.9.9",
+                "build": latestValue["build"] ?? "999",
+                "tag": latestValue["tag"] ?? "app-9.9.9",
+                "team_name": "Tester",
+                "team_is_free": true,
+                "profile_expires_at": 4_102_444_800,
+                "prepared_at": 1_700_000_000,
+            ]
+            if let preparedTeamID { prepared["team_id"] = preparedTeamID }
+            return try JSONSerialization.data(withJSONObject: ["v": prepared])
+        case "install":
+            if let installError { throw installError }
+            return try JSONSerialization.data(withJSONObject: ["v": ["installed": true]])
         case "sign_in":
             if let signInError { throw signInError }
             statusValue["needs_code"] = false
             statusValue["needs_reauth"] = false
             statusValue["signed_in"] = true
+            if let id = request["apple_id"] as? String {
+                statusValue["apple_id"] = id
+            }
             return try JSONSerialization.data(withJSONObject: ["v": ["needs_code": false]])
         case "finish_sign_in":
             if let finishError {
@@ -102,6 +136,21 @@ private final class FakeSignerTransport {
             statusValue["needs_code"] = false
             statusValue["needs_reauth"] = false
             statusValue["signed_in"] = true
+            if let pendingAppleID {
+                statusValue["apple_id"] = pendingAppleID
+            }
+            return try JSONSerialization.data(withJSONObject: ["v": [:]])
+        case "sign_out":
+            statusValue["signed_in"] = false
+            statusValue["needs_code"] = false
+            statusValue["needs_reauth"] = false
+            statusValue.removeValue(forKey: "apple_id")
+            statusValue.removeValue(forKey: "team_id")
+            return try JSONSerialization.data(withJSONObject: ["v": [:]])
+        case "choose_team":
+            if let teamID = request["team_id"] as? String {
+                statusValue["team_id"] = teamID
+            }
             return try JSONSerialization.data(withJSONObject: ["v": [:]])
         case "cancel_sign_in":
             statusValue["needs_code"] = false
@@ -479,5 +528,542 @@ final class SelfSignerTests: XCTestCase {
         await relaunched.signIn(appleID: "tester@example.com", password: "pw", keepPassword: true)
         XCTAssertTrue(relaunched.signedIn)
         XCTAssertEqual(fake.ops.filter { $0 == "teams" }.count, 1)
+    }
+
+    private func makeIsolatedSignerHome() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("poki-self-signer-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    @discardableResult
+    private func writePreparedFixture(
+        in home: URL,
+        kind: String,
+        bundleID: String,
+        teamID: String?,
+        version: String = "99.0.0",
+        build: String = "999"
+    ) throws -> URL {
+        let dir = home.appendingPathComponent("ready/\(kind)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ipa = dir.appendingPathComponent("Poki-signed.ipa")
+        try Data("fake-ipa".utf8).write(to: ipa)
+        var manifest: [String: Any] = [
+            "kind": kind,
+            "ipa": ipa.path,
+            "bundle_id": bundleID,
+            "version": version,
+            "build": build,
+            "tag": "app-\(version)",
+            "team_name": "Test Team",
+            "team_is_free": true,
+            "profile_expires_at": Int64(Date().addingTimeInterval(7 * 86_400).timeIntervalSince1970),
+            "prepared_at": Int64(Date().timeIntervalSince1970),
+        ]
+        if let teamID { manifest["team_id"] = teamID }
+        let manifestURL = dir.appendingPathComponent("manifest.json")
+        try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+        return manifestURL
+    }
+
+    func testLoadReadyDiscardsMismatchedBundleIDAndTeamIDCacheAndKeepsMatching() async throws {
+        let home = try makeIsolatedSignerHome()
+        let fake = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMA",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        let signer = SelfSigner(
+            transport: { req, prog in try await fake.send(req, prog) },
+            homeURL: home,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        await signer.reload()
+
+        let wrongBundleManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMB",
+            teamID: "TEAMA"
+        )
+        let wrongTeamManifest = try writePreparedFixture(
+            in: home,
+            kind: "refresh",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMB"
+        )
+
+        signer.loadReady()
+        XCTAssertNil(signer.ready["update"], "loadReady must discard cached update signed for a different bundle id")
+        XCTAssertNil(signer.ready["refresh"], "loadReady must discard cached refresh signed by a different team")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrongBundleManifest.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrongTeamManifest.path))
+
+        let matchingManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        signer.loadReady()
+        XCTAssertEqual(signer.ready["update"]?.bundle_id, "nz.zheha.poki.TEAMA")
+        XCTAssertEqual(signer.ready["update"]?.team_id, "TEAMA")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: matchingManifest.path))
+    }
+
+    func testInstallRejectsAndInvalidatesMismatchedBundleIDOrTeamIDCache() async throws {
+        let home = try makeIsolatedSignerHome()
+        let fake = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "bob@example.com",
+            teamID: "TEAMB",
+            preparedBundleID: "nz.zheha.poki.TEAMB",
+            preparedTeamID: "TEAMB"
+        )
+        let signer = SelfSigner(
+            transport: { req, prog in try await fake.send(req, prog) },
+            homeURL: home,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer.isIdle = { true }
+        await signer.reload()
+
+        let wrongBundleManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMB",
+            teamID: "TEAMB"
+        )
+        await signer.prepare(kind: "update")
+        XCTAssertNil(signer.ready["update"], "prepare must refuse mismatched bundle_id before exposing cache")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrongBundleManifest.path))
+        XCTAssertNotNil(signer.lastError)
+
+        await signer.install()
+        XCTAssertFalse(fake.ops.contains("install"), "install must refuse mismatched bundle_id before invoking installer")
+        XCTAssertEqual(signer.installFinish, .idle)
+
+        // Prepare a matching build under TEAMA, then switch active team to TEAMB during preflight before install executes.
+        fake.statusValue["team_id"] = "TEAMA"
+        fake.preparedBundleID = "nz.zheha.poki.TEAMA"
+        fake.preparedTeamID = "TEAMA"
+        await signer.reload()
+        let wrongTeamManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        await signer.prepare(kind: "update")
+        XCTAssertNotNil(signer.ready["update"])
+
+        fake.statusValue["team_id"] = "TEAMB"
+        signer.ensurePhoneConnection = { _ in
+            await signer.reload()
+            return true
+        }
+        await signer.install()
+        XCTAssertFalse(fake.ops.contains("install"), "install must refuse mismatched team_id before invoking installer")
+        XCTAssertNil(signer.ready["update"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: wrongTeamManifest.path))
+        XCTAssertNotNil(signer.lastError)
+        XCTAssertEqual(signer.installFinish, .idle)
+    }
+
+    func testSignOutChooseTeamAndAccountSwitchInvalidateStaleReadyCache() async throws {
+        let home = try makeIsolatedSignerHome()
+        let fake = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMA",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        let signer = SelfSigner(
+            transport: { req, prog in try await fake.send(req, prog) },
+            homeURL: home,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        await signer.reload()
+
+        // 1. signOut clears both disk and memory caches.
+        let signOutManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        signer.loadReady()
+        XCTAssertNotNil(signer.ready["update"])
+        await signer.signOut()
+        XCTAssertNil(signer.ready["update"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: signOutManifest.path))
+
+        // 2. choose(team:) prunes cache signed by the previous team.
+        fake.statusValue["signed_in"] = true
+        fake.statusValue["apple_id"] = "alice@example.com"
+        fake.statusValue["team_id"] = "TEAMA"
+        await signer.reload()
+        let oldTeamManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        signer.loadReady()
+        XCTAssertNotNil(signer.ready["update"])
+        await signer.choose(team: SelfSigner.Team(team_id: "TEAMB", name: "Team B", kind: "Individual", is_free: true))
+        XCTAssertNil(signer.ready["update"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldTeamManifest.path))
+
+        // 3. Switching to another Apple Account clears cached builds from the previous account.
+        fake.statusValue["team_id"] = "TEAMA"
+        await signer.reload()
+        let previousAccountManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        signer.loadReady()
+        XCTAssertNotNil(signer.ready["update"])
+        await signer.signIn(appleID: "bob@example.com", password: "pw", keepPassword: true)
+        XCTAssertNil(signer.ready["update"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previousAccountManifest.path))
+
+        // 4. Completing 2FA sign-in as a different Apple Account also clears stale cache.
+        let beforeFinishManifest = try writePreparedFixture(
+            in: home,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        signer.loadReady()
+        XCTAssertNotNil(signer.ready["update"])
+        fake.statusValue["needs_code"] = true
+        fake.pendingAppleID = "carol@example.com"
+        await signer.reload()
+        await signer.finishSignIn(code: "123456")
+        XCTAssertNil(signer.ready["update"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: beforeFinishManifest.path))
+    }
+
+    func testDownloadAndInstallAfterAutoTeamSelectionPreservesAndInstallsMatchingBuild() async throws {
+        // 1. First sign-in with single-team account (team_id starts nil): prepare auto-selects TEAMA.
+        let home1 = try makeIsolatedSignerHome()
+        let fake1 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: nil,
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        fake1.autoSelectTeamOnPrepare = "TEAMA"
+        let signer1 = SelfSigner(
+            transport: { req, prog in try await fake1.send(req, prog) },
+            homeURL: home1,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer1.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer1.isIdle = { true }
+        await signer1.reload()
+        _ = await signer1.lookUp()
+        let diskManifest1 = try writePreparedFixture(
+            in: home1,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        fake1.installError = SignerError(message: "stop-at-install-transport", code: "device")
+
+        await signer1.downloadAndInstallUpdate()
+        XCTAssertEqual(signer1.status?.team_id, "TEAMA", "prepare must sync the auto-selected team into signer status")
+        XCTAssertTrue(fake1.ops.contains("install"), "matching build prepared with auto-selected team must proceed to install")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: diskManifest1.path), "valid build must not be deleted as stale")
+
+        // 2. Previously saved stale team TEAMB replaced by auto-selected valid team TEAMA during prepare.
+        let home2 = try makeIsolatedSignerHome()
+        let fake2 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMB",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        fake2.autoSelectTeamOnPrepare = "TEAMA"
+        let signer2 = SelfSigner(
+            transport: { req, prog in try await fake2.send(req, prog) },
+            homeURL: home2,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer2.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer2.isIdle = { true }
+        await signer2.reload()
+        _ = await signer2.lookUp()
+        let diskManifest2 = try writePreparedFixture(
+            in: home2,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        fake2.installError = SignerError(message: "stop-at-install-transport", code: "device")
+
+        await signer2.downloadAndInstallUpdate()
+        XCTAssertEqual(signer2.status?.team_id, "TEAMA")
+        XCTAssertTrue(fake2.ops.contains("install"), "re-selected valid team must be synced and allowed to install")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: diskManifest2.path))
+
+        // 3. Account changes while prepare is running: result must be discarded and not installed.
+        let home3 = try makeIsolatedSignerHome()
+        let fake3 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMA",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        fake3.switchAppleIDOnPrepare = "bob@example.com"
+        let signer3 = SelfSigner(
+            transport: { req, prog in try await fake3.send(req, prog) },
+            homeURL: home3,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer3.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer3.isIdle = { true }
+        await signer3.reload()
+        let diskManifest3 = try writePreparedFixture(
+            in: home3,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+
+        await signer3.prepare(kind: "update")
+        XCTAssertNil(signer3.ready["update"], "build prepared across an account switch must not be exposed")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: diskManifest3.path), "cross-account prepare artifact must be deleted")
+        XCTAssertNotNil(signer3.lastError)
+    }
+
+    func testLoadReadyAndInstallDeferWhenStatusUnknownAndInvalidateWhenSignedOutOrTeamMissing() async throws {
+        // 1. Unknown status (reload failed): defer exposing cache without deleting potentially valid disk files.
+        let home1 = try makeIsolatedSignerHome()
+        let fake1 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMA",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        fake1.statusError = SignerError(message: "temporary status read error", code: "io")
+        let signer1 = SelfSigner(
+            transport: { req, prog in try await fake1.send(req, prog) },
+            homeURL: home1,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        let deferredManifest = try writePreparedFixture(
+            in: home1,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        await signer1.reload()
+        XCTAssertNil(signer1.status)
+        signer1.loadReady()
+        XCTAssertNil(signer1.ready["update"], "cache must not be exposed before account status is loaded")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: deferredManifest.path), "unknown status must not delete potentially valid disk cache")
+
+        fake1.statusError = nil
+        await signer1.reload()
+        signer1.loadReady()
+        XCTAssertEqual(signer1.ready["update"]?.team_id, "TEAMA", "once status loads and matches, deferred disk cache becomes available")
+
+        // 2. Confirmed signed-out state: invalidate both legacy manifests (with team_id and without team_id).
+        let home2 = try makeIsolatedSignerHome()
+        let fake2 = FakeSignerTransport(
+            signedIn: false,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "",
+            teamID: nil,
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: nil
+        )
+        let signer2 = SelfSigner(
+            transport: { req, prog in try await fake2.send(req, prog) },
+            homeURL: home2,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        await signer2.reload()
+        let signedOutWithTeam = try writePreparedFixture(
+            in: home2,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        let signedOutNoTeam = try writePreparedFixture(
+            in: home2,
+            kind: "refresh",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: nil
+        )
+        signer2.loadReady()
+        XCTAssertNil(signer2.ready["update"], "signed-out state must reject cached update with old team_id")
+        XCTAssertNil(signer2.ready["refresh"], "signed-out state must reject legacy cached refresh missing team_id")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: signedOutWithTeam.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: signedOutNoTeam.path))
+
+        // 3. Signed in with no active team and legacy manifest missing team_id: must invalidate and refuse.
+        let home3 = try makeIsolatedSignerHome()
+        let fake3 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: nil,
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: nil
+        )
+        let signer3 = SelfSigner(
+            transport: { req, prog in try await fake3.send(req, prog) },
+            homeURL: home3,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        await signer3.reload()
+        let bothMissingTeam = try writePreparedFixture(
+            in: home3,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: nil
+        )
+        signer3.loadReady()
+        XCTAssertNil(signer3.ready["update"], "missing team_id on both account and manifest must be rejected")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: bothMissingTeam.path))
+    }
+
+    func testStatusRefreshFailureAfterPrepareDefersWithoutDeletingValidOrAllowingCrossAccountInstall() async throws {
+        // 1. Existing stale status (team_id = TEAMB) + auto-selected TEAMA during prepare, then post-prepare status refresh fails:
+        //    must defer without deleting the newly prepared valid disk build or proceeding to install.
+        let home1 = try makeIsolatedSignerHome()
+        let fake1 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMB",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        fake1.autoSelectTeamOnPrepare = "TEAMA"
+        fake1.failStatusAfterPrepare = SignerError(message: "transient status failure", code: "io")
+        let signer1 = SelfSigner(
+            transport: { req, prog in try await fake1.send(req, prog) },
+            homeURL: home1,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer1.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer1.isIdle = { true }
+        await signer1.reload()
+        _ = await signer1.lookUp()
+        let validDiskManifest = try writePreparedFixture(
+            in: home1,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+
+        await signer1.downloadAndInstallUpdate()
+        XCTAssertNil(signer1.ready["update"], "status refresh failure after prepare must defer exposing the build")
+        XCTAssertFalse(fake1.ops.contains("install"), "status refresh failure after prepare must not install")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: validDiskManifest.path), "status refresh failure must not delete a potentially valid prepared build on disk")
+        XCTAssertNotNil(signer1.lastError)
+
+        // Once status recovers, the preserved build loads and matches TEAMA.
+        fake1.statusError = nil
+        await signer1.reload()
+        signer1.loadReady()
+        XCTAssertEqual(signer1.ready["update"]?.team_id, "TEAMA")
+
+        // 2. Existing matching status (alice / TEAMA), account switches during prepare, and post-prepare status refresh fails:
+        //    must NOT fall back to pre-prepare status and proceed to install.
+        let home2 = try makeIsolatedSignerHome()
+        let fake2 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMA",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        fake2.switchAppleIDOnPrepare = "bob@example.com"
+        fake2.failStatusAfterPrepare = SignerError(message: "transient status failure", code: "io")
+        let signer2 = SelfSigner(
+            transport: { req, prog in try await fake2.send(req, prog) },
+            homeURL: home2,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer2.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer2.isIdle = { true }
+        await signer2.reload()
+        _ = await signer2.lookUp()
+        fake2.installError = SignerError(message: "must-not-reach-install", code: "device")
+
+        await signer2.downloadAndInstallUpdate()
+        XCTAssertNil(signer2.ready["update"], "cross-account prepare with failed status refresh must not expose build using stale status")
+        XCTAssertFalse(fake2.ops.contains("install"), "cross-account prepare with failed status refresh must not proceed to install")
+        XCTAssertNotNil(signer2.lastError)
+
+        // 3. Backend request_mismatch rejects install without deleting a valid disk cache, while keeping signer idle.
+        let home3 = try makeIsolatedSignerHome()
+        let fake3 = FakeSignerTransport(
+            signedIn: true,
+            latestVersion: "99.0.0",
+            latestBuild: "999",
+            appleID: "alice@example.com",
+            teamID: "TEAMA",
+            preparedBundleID: "nz.zheha.poki.TEAMA",
+            preparedTeamID: "TEAMA"
+        )
+        let signer3 = SelfSigner(
+            transport: { req, prog in try await fake3.send(req, prog) },
+            homeURL: home3,
+            installedBundleID: "nz.zheha.poki.TEAMA"
+        )
+        signer3.phone = { ["device_address": "10.7.0.1", "pairing_file": "/tmp/pairing.plist"] }
+        signer3.isIdle = { true }
+        await signer3.reload()
+        let preservedManifest = try writePreparedFixture(
+            in: home3,
+            kind: "update",
+            bundleID: "nz.zheha.poki.TEAMA",
+            teamID: "TEAMA"
+        )
+        signer3.loadReady()
+        fake3.installError = SignerError(message: "request team conflict", code: "request_mismatch")
+
+        await signer3.install()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: preservedManifest.path), "request_mismatch must not delete a valid disk cache")
+        XCTAssertEqual(signer3.installFinish, .idle)
+        XCTAssertNotNil(signer3.lastError)
     }
 }

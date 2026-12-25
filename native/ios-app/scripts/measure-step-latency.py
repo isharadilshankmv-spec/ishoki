@@ -1175,7 +1175,26 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    task_list = [t.strip() for t in args.tasks.split(",") if t.strip()]
+    profile_list = [pr.strip() for pr in args.profiles.split(",") if pr.strip()]
+    if args.rounds <= 0:
+        parser.error("--rounds must be positive")
+    if not task_list:
+        parser.error("--tasks must include at least one task")
+    if not profile_list:
+        parser.error("--profiles must include at least one profile")
+    unknown = set(task_list) - TASKS.keys()
+    if unknown:
+        parser.error("unknown tasks: " + ", ".join(sorted(unknown)))
+
+    forbidden_settings_tasks = [t for t in task_list if t in ("settings", "false_scroll")]
+    if forbidden_settings_tasks:
+        raise SystemExit(
+            f"Refusing to run iOS Settings benchmark tasks ({', '.join(forbidden_settings_tasks)}): "
+            "automated benchmarks must not operate iOS Settings (com.apple.Preferences)."
+        )
 
     developer_dir = resolve_developer_dir()
     out_dir = Path(args.out)
@@ -1184,14 +1203,6 @@ def main(argv=None):
     for item in args.target:
         label, sha, path = item.split("=", 2)
         targets.append((label, sha, Path(path)))
-    task_list = [t.strip() for t in args.tasks.split(",") if t.strip()]
-    forbidden_settings_tasks = [t for t in task_list if t in ("settings", "false_scroll")]
-    if forbidden_settings_tasks:
-        raise SystemExit(
-            f"Refusing to run iOS Settings benchmark tasks ({', '.join(forbidden_settings_tasks)}): "
-            "automated benchmarks must not operate iOS Settings (com.apple.Preferences)."
-        )
-    profile_list = [pr.strip() for pr in args.profiles.split(",") if pr.strip()]
     for profile in profile_list:
         make_memory_file(profile, args.memory_file)
 

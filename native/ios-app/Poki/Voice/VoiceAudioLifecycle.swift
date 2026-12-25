@@ -108,8 +108,7 @@ struct RemoteAudioPlaybackTracker: Sendable {
 
     mutating func evaluate(_ sample: RemoteAudioStatsSample?, at nowUptime: TimeInterval) -> RemoteSpeechSample {
         guard let sample else {
-            lastSample = nil
-            lastProgressUptime = nil
+            // An empty report is quiet, but it provides no evidence that playback counters reset.
             lastAcceptedResult = .quiet
             return .quiet
         }

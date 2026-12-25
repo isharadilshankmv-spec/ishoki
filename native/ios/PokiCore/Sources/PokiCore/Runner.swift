@@ -621,7 +621,13 @@ public final class Runner: @unchecked Sendable {
         // holds that request (it answers others beside it).
         let holdsRequest = (transport as? LocalRunner)?.holdsARequest == true
             || (transport as? DirectAutomationTransport)?.holdsARequest == true
-        if queued, !holdsRequest { stall.value = nil }
+        if queued {
+            if holdsRequest {
+                ensureStallWatched(method, path)
+            } else {
+                stall.value = nil
+            }
+        }
         if let code = value["error"]?.string {
             let message = (value["message"]?.string ?? code).split(separator: "\n").first.map(String.init) ?? code
             let delivery: Delivery = value["delivery"]?.string == Delivery.unknown.rawValue ? .unknown : .notSent
@@ -708,9 +714,38 @@ public final class Runner: @unchecked Sendable {
         }
     }
 
+    private func ensureStallWatched(_ method: String, _ path: String) {
+        let stalled: (path: String, since: Double) = ("\(method) \(Self.short(path))", now())
+        if stall.update({ s -> Bool in if s == nil { s = stalled; return true }; return false }) { watch(stalled) }
+    }
+
+    /// True when the runner is stalled only on a read-only screen/accessibility query on an
+    /// in-process transport (`LocalRunner` or `DirectAutomationTransport`) within `busyLimit`,
+    /// so a pure escape action (`button home` or `launch`) may skip `waitUntilFree` and let
+    /// `LocalRunner` decide whether to bypass the hold.
+    var canBypassStallForEscape: Bool {
+        if let local = transport as? LocalRunner {
+            guard local.canEscapeReadOnlyHold else { return false }
+            if let s = stall.value {
+                return LocalRunner.readOnlyQueries.contains(s.path) && (now() - s.since) < busyLimit
+            }
+            return true
+        }
+        if transport is DirectAutomationTransport, let s = stall.value {
+            return LocalRunner.readOnlyQueries.contains(s.path) && (now() - s.since) < busyLimit
+        }
+        return false
+    }
+
     func forgetSession() { state.update { $0.session = nil } }
     /// The runner was restarted: its settings are the defaults again.
-    func forgetRunner() { forgetSession(); settingsApplied.value = false; limits.value = .full; stall.value = nil }
+    func forgetRunner() {
+        forgetSession()
+        settingsApplied.value = false
+        limits.value = .full
+        stall.value = nil
+        (transport as? LocalRunner)?.resetAfterRestart()
+    }
 
     /// Whether the runner is through with the request this side gave up on: a cheap queued request
     /// (opening the session, or the active app) answered within `timeout` means the queue has
@@ -757,11 +792,23 @@ public final class Runner: @unchecked Sendable {
                 return try await work(direct)
             }
             state.update { $0.misses = 0 }
-            if queued, !direct.holdsARequest { stall.value = nil }
+            if queued {
+                if direct.holdsARequest {
+                    ensureStallWatched(method, path)
+                } else {
+                    stall.value = nil
+                }
+            }
             return value
         } catch let error as RunnerError {
             state.update { $0.misses = 0 }
-            if queued, !direct.holdsARequest { stall.value = nil }
+            if queued {
+                if direct.holdsARequest {
+                    ensureStallWatched(method, path)
+                } else {
+                    stall.value = nil
+                }
+            }
             throw error
         } catch TransportError.refused {
             stall.value = nil

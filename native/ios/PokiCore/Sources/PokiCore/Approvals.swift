@@ -6,13 +6,57 @@ import Foundation
 /// longer text is not an action (seen on the phone: "Contact photo for Best Buy" was taken for a payment).
 public struct SensitivityRules: Sendable, Equatable {
     public var secureFields = true
-    public var payments: [String] = ["pay", "payment", "buy", "purchase", "subscribe", "checkout", "place order", "transfer", "send money", "confirm payment", "apple pay", "支付", "付款", "购买", "订阅", "转账", "确认支付", "下单", "購買", "訂閱", "轉賬", "轉帳", "確認支付", "下單"]
-    public var deletions: [String] = ["delete", "remove", "erase", "reset", "delete all", "删除", "移除", "抹掉", "清空", "还原", "刪除", "還原"]
-    public var sending: [String] = ["send", "post", "reply", "发送", "回复", "发布", "發送", "回覆", "發布"]
-    /// Apps where every input needs approval (banking, wallets).
-    public var guardedApps: [String] = ["com.apple.Passbook"]
+    public var payments: [String] = [
+        "pay", "payment", "buy", "purchase", "subscribe", "checkout", "place order", "transfer", "send money", "confirm payment", "apple pay",
+        "支付", "付款", "购买", "订阅", "转账", "确认支付", "下单",
+        "購買", "訂閱", "轉賬", "轉帳", "確認支付", "下單",
+        "支払", "決済", "購入", "送金", "振込", "注文を確定", "注文確定", "注文する", "購読",
+        "결제", "송금", "이체", "구매", "지불", "주문하기", "주문 완료", "구독",
+        "pagar", "pago", "comprar", "suscribir", "suscribirse", "transferir", "transferencia", "enviar dinero", "realizar pedido", "confirmar pago", "finalizar compra",
+    ]
+    public var deletions: [String] = [
+        "delete", "remove", "erase", "reset", "delete all",
+        "删除", "移除", "抹掉", "清空", "还原",
+        "刪除", "還原",
+        "削除", "消去", "リセット", "すべて削除", "取り除く",
+        "삭제", "지우기", "초기화", "모두 삭제", "제거",
+        "eliminar", "borrar", "quitar", "restablecer", "borrar todo", "eliminar todo",
+    ]
+    public var sending: [String] = [
+        "send", "post", "reply",
+        "发送", "回复", "发布",
+        "發送", "回覆", "發布",
+        "送信", "投稿", "返信",
+        "보내기", "전송", "게시", "답장",
+        "enviar", "publicar", "responder",
+    ]
+    /// Apps where every input needs approval (banking, wallets, payment apps).
+    public var guardedApps: [String] = [
+        "com.apple.Passbook",
+        "com.alipay.iphoneclient",
+        "com.yourcompany.PPClient",
+        "net.kortina.labs.Venmo",
+        "com.squareup.cash",
+        "com.chase",
+        "com.bankofamerica.BofA",
+        "com.wf.mobilebanking",
+        "com.citigroup.citimobile",
+        "com.capitalone.enterprisemobilebanking",
+        "com.revolut.revolut",
+        "com.transferwise.Transferwise",
+        "jp.pay2.app.ios",
+        "com.kakaopay.payapp.store",
+        "com.vivarepublica.cash",
+        "com.vilcsak.bitcoin2",
+        "com.robinhood.release.Robinhood",
+    ]
     /// Words that place a call wherever they are tapped.
-    public var calling: [String] = ["call", "拨打", "呼叫", "撥打"]
+    public var calling: [String] = [
+        "call", "拨打", "呼叫", "撥打",
+        "発信", "通話", "電話をかける",
+        "통화", "전화 걸기", "전화걸기", "발신",
+        "llamar",
+    ]
     /// Apps where tapping anything can place a call (a contact in Favorites or Recents rings it). FaceTime is
     /// here rather than a word: Settings lists a "FaceTime" row that places no call.
     public var callingApps: [String] = ["com.apple.mobilephone", "com.apple.facetime"]
@@ -49,26 +93,113 @@ public struct SensitivityRules: Sendable, Equatable {
     private static let contextContainerTokens = ["contextmenu", "actionsheet", "confirmationdialog", "alertdialog"]
     private static let cancelLabels: Set<String> = [
         "cancel", "取消", "暂不", "不删除", "保留", "keep", "don't delete", "dont delete", "not now",
+        "キャンセル", "취소", "cancelar",
     ]
     private static let confirmationPromptTokens = [
         "？", "?", "确认", "确定", "是否", "无法恢复", "永久", "confirm", "sure", "cannot be undone", "permanently", "irreversible",
+        "確認", "取り消せません", "확인", "되돌릴 수 없", "confirmar", "seguro", "permanentemente",
     ]
+    /// Exact non-action browsing, history, and settings labels in Japanese, Korean, and Spanish
+    /// that mention payment or purchase terms without initiating a transaction. Only exact label
+    /// matches are exempted so compound payment actions (such as "使用此方法付款" or
+    /// "Pagar y guardar métodos de pago") can never bypass payment approval.
+    private static let exactPaymentBrowseLabels: Set<String> = [
+        "購入履歴", "支払履歴", "支払い履歴", "決済履歴",
+        "支払い方法", "支払方法", "決済方法",
+        "支払い設定", "支払設定", "決済設定",
+        "利用明細", "支払明細", "支払い明細", "決済明細",
+        "결제 내역", "구매 내역", "송금 내역", "이체 내역",
+        "결제 수단", "결제 방법", "결제 설정",
+        "métodos de pago", "metodos de pago",
+        "historial de pagos", "historial de pago",
+        "ajustes de pago", "configuración de pago", "configuracion de pago",
+    ]
+    /// Exact ordered browsing, navigation, and settings phrases allowed in accessibility identifiers
+    /// after stripping leading/trailing UI chrome wrappers (such as `button`, `row`, or `cell`).
+    /// Ordering is preserved instead of using an unordered token bag so compound action identifiers
+    /// combining navigation nouns with action verbs (e.g. `payment_method_purchase_button`,
+    /// `paymentMethodPurchaseButton`, `payment_methods_purchase_button`,
+    /// `payment_settings_purchase_button`, `order_details_pay_now`, `product_details_buy_now`,
+    /// `invoice_detail.pay`) never match and always require approval.
+    private static let exactBrowseIdentifierPhrases: Set<String> = [
+        "payment history", "payments history",
+        "purchase history", "purchases history",
+        "payment settings", "payment setting", "payments settings",
+        "payment preferences", "payment preference",
+        "payment methods", "payments methods",
+    ]
+    private static let browseIdentifierChromeTokens: Set<String> = [
+        "button", "btn", "row", "cell", "item", "link", "tab", "section", "menu",
+        "nav", "navigation", "entry", "tile", "view", "bar", "header", "icon",
+        "label", "title", "list", "page", "screen", "option", "options", "container",
+    ]
+
+    private static func isExactPaymentBrowseLabel(_ text: String) -> Bool {
+        let collapsed = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .lowercased()
+        return !collapsed.isEmpty && exactPaymentBrowseLabels.contains(collapsed)
+    }
+
+    private static func isNonActionBrowseIdentifier(_ normalizedID: String) -> Bool {
+        var tokens = normalizedID.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        while let first = tokens.first, browseIdentifierChromeTokens.contains(first) {
+            tokens.removeFirst()
+        }
+        while let last = tokens.last, browseIdentifierChromeTokens.contains(last) {
+            tokens.removeLast()
+        }
+        guard !tokens.isEmpty else { return false }
+        return exactBrowseIdentifierPhrases.contains(tokens.joined(separator: " "))
+    }
 
     private static func containsCJK(_ text: String) -> Bool {
         text.unicodeScalars.contains { $0.value > 0x2E80 }
     }
 
-    private static func allowsCJKMatch(_ lowered: String, elementType: String, allowCompactCell: Bool = false) -> Bool {
+    private static func allowsCJKMatch(_ lowered: String, elementType: String, allowCompactCell: Bool = false, allowTextlessIdentifier: Bool = false) -> Bool {
         let trimmed = lowered.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) else { return false }
         let tokens = trimmed.split(whereSeparator: \.isWhitespace).count
-        if actionControlTypes.contains(elementType) {
+        if actionControlTypes.contains(elementType) || allowTextlessIdentifier {
             return trimmed.count <= 32 && tokens <= 8
         }
         if lightActionTypes.contains(elementType) || (allowCompactCell && elementType == "Cell") {
             return trimmed.count <= 14 && tokens <= 4
         }
         return false
+    }
+
+    /// Splits camelCase, PascalCase, and separator-delimited accessibility identifiers into space-separated
+    /// tokens so textless icon buttons like `payButton`, `confirmPaymentBtn`, or `btn_delete` match word rules.
+    static func normalizedIdentifier(_ identifier: String) -> String {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let scalars = Array(trimmed.unicodeScalars)
+        var out = ""
+        out.reserveCapacity(trimmed.count + 8)
+        let separators = CharacterSet(charactersIn: "_-./:\\|")
+        for i in scalars.indices {
+            let s = scalars[i]
+            if separators.contains(s) {
+                if !out.isEmpty && !out.hasSuffix(" ") { out.append(" ") }
+                continue
+            }
+            if i > 0 {
+                let prev = scalars[i - 1]
+                let prevIsLower = CharacterSet.lowercaseLetters.contains(prev)
+                let curIsUpper = CharacterSet.uppercaseLetters.contains(s)
+                let prevIsUpper = CharacterSet.uppercaseLetters.contains(prev)
+                let nextIsLower = (i + 1 < scalars.count) && CharacterSet.lowercaseLetters.contains(scalars[i + 1])
+                if (prevIsLower && curIsUpper) || (prevIsUpper && curIsUpper && nextIsLower) {
+                    if !out.isEmpty && !out.hasSuffix(" ") { out.append(" ") }
+                }
+            }
+            out.unicodeScalars.append(s)
+        }
+        return out.trimmingCharacters(in: .whitespaces)
     }
 
     private static func isOversizedContainer(_ element: Element) -> Bool {
@@ -82,11 +213,13 @@ public struct SensitivityRules: Sendable, Equatable {
     }
 
     private static func isCompactDeleteTarget(_ element: Element) -> Bool {
-        guard deleteControlTypes.contains(element.type) else { return false }
+        let text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = (element.identifier ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let isTextlessIcon = text.isEmpty && !id.isEmpty && element.type == "Image"
+        guard deleteControlTypes.contains(element.type) || isTextlessIcon else { return false }
         let frame = element.frame
         if !frame.isEmpty, frame.height > 120 || frame.area > 45_000 { return false }
-        let text = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = text.isEmpty ? (element.identifier ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : text
+        let label = text.isEmpty ? id : text
         guard !label.isEmpty, !label.contains(where: \.isNewline) else { return false }
         return label.count <= 48 && label.split(whereSeparator: \.isWhitespace).count <= 6
     }
@@ -156,13 +289,14 @@ public struct SensitivityRules: Sendable, Equatable {
         _ words: [String],
         elementType: String,
         allowCJK: Bool,
-        allowCompactCellCJK: Bool
+        allowCompactCellCJK: Bool,
+        matchAnywhere: Bool = false
     ) -> String? {
         let lowered = text.lowercased()
         // Preserve the base matcher’s whitespace-based short-label protection for every type.
         // Long Buttons and later whole-word matches add protection to that baseline.
         let short = lowered.split(whereSeparator: \.isWhitespace).count <= 4
-        let cjkAllowed = allowCJK && allowsCJKMatch(lowered, elementType: elementType, allowCompactCell: allowCompactCellCJK)
+        let cjkAllowed = allowCJK && allowsCJKMatch(lowered, elementType: elementType, allowCompactCell: allowCompactCellCJK, allowTextlessIdentifier: matchAnywhere)
         // Explicit exception agreed for this rule: digits also bound Latin words, so buy1/1pay
         // remain unmatched even though the original matcher treated digits as boundaries.
         let boundary: (Character?) -> Bool = { c in c.map { !$0.isLetter && !$0.isNumber } ?? true }
@@ -178,7 +312,7 @@ public struct SensitivityRules: Sendable, Equatable {
                 let before = range.lowerBound == lowered.startIndex ? nil : lowered[lowered.index(before: range.lowerBound)]
                 let after = range.upperBound == lowered.endIndex ? nil : lowered[range.upperBound]
                 let opens = lowered[..<range.lowerBound].allSatisfy { !$0.isLetter && !$0.isNumber }
-                if boundary(before) && boundary(after) && (elementType == "Button" || elementType == "MenuItem" || opens || short) { return word }
+                if boundary(before) && boundary(after) && (matchAnywhere || elementType == "Button" || elementType == "MenuItem" || opens || short) { return word }
                 // An earlier substring ("buying") must not hide a later whole word ("buy").
                 search = range.upperBound..<lowered.endIndex
             }
@@ -277,31 +411,59 @@ public struct SensitivityRules: Sendable, Equatable {
         in elements: [Element]? = nil
     ) -> String? {
         guard enabled else { return nil }
-        if let bundle = app?.bundleID, guardedApps.contains(bundle) { return "input in \(app?.describe ?? bundle)" }
+        if let bundle = app?.bundleID, isGuardedApp(bundle) { return "input in \(app?.describe ?? bundle)" }
         if typing, secureFields, element?.isSecure == true || (element == nil && secureOnScreen) { return "typing into a password field" }
         guard !typing else { return nil }
         guard let element else {
             // A tap in Phone rings whatever it lands on, also where nothing can be read.
-            if let bundle = app?.bundleID, callingApps.contains(bundle) { return "a call (in \(app?.describe ?? bundle))" }
+            if let bundle = app?.bundleID, isCallingApp(bundle) { return "a call (in \(app?.describe ?? bundle))" }
             return nil
         }
-        let texts = [element.text, element.identifier ?? ""]
+        let visibleText = element.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawIdentifier = (element.identifier ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let allowCJK = !Self.isOversizedContainer(element)
-        func match(_ words: [String], allowCompactCellCJK: Bool = false) -> String? {
-            texts.lazy.compactMap {
-                Self.matches($0, words, elementType: element.type, allowCJK: allowCJK, allowCompactCellCJK: allowCompactCellCJK)
+        let isTextlessIdentifierFallback = visibleText.isEmpty && !rawIdentifier.isEmpty && allowCJK
+        var candidates: [(text: String, matchAnywhere: Bool)] = []
+        if !visibleText.isEmpty {
+            candidates.append((element.text, false))
+            if let label = element.label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty, label != visibleText {
+                candidates.append((label, false))
+            }
+        }
+        if !rawIdentifier.isEmpty {
+            let normalizedID = Self.normalizedIdentifier(rawIdentifier)
+            let isBrowseID = !visibleText.isEmpty && !normalizedID.isEmpty && Self.isNonActionBrowseIdentifier(normalizedID)
+            if !isBrowseID {
+                candidates.append((rawIdentifier, isTextlessIdentifierFallback))
+                let mirrorsVisibleLabel = !visibleText.isEmpty && visibleText == rawIdentifier
+                if !mirrorsVisibleLabel, !normalizedID.isEmpty, normalizedID != rawIdentifier {
+                    candidates.append((normalizedID, isTextlessIdentifierFallback))
+                }
+            }
+        }
+        func match(_ words: [String], allowCompactCellCJK: Bool = false, skipPaymentBrowse: Bool = false) -> String? {
+            candidates.lazy.compactMap { candidate in
+                if skipPaymentBrowse, Self.isExactPaymentBrowseLabel(candidate.text) { return nil }
+                return Self.matches(
+                    candidate.text,
+                    words,
+                    elementType: element.type,
+                    allowCJK: allowCJK,
+                    allowCompactCellCJK: allowCompactCellCJK,
+                    matchAnywhere: candidate.matchAnywhere
+                )
             }.first
         }
-        if let word = match(payments) { return "a payment (\"\(word)\")" }
+        if let word = match(payments, skipPaymentBrowse: true) { return "a payment (\"\(word)\")" }
         let deleteRequiresApproval = elements.map { Self.isInDeleteMenuOrDialog(element, in: $0) } ?? true
         if Self.isCompactDeleteTarget(element),
            deleteRequiresApproval,
            let word = match(deletions, allowCompactCellCJK: elements != nil) {
             return "deleting (\"\(word)\")"
         }
-        if let bundle = app?.bundleID, callingApps.contains(bundle) { return "a call (in \(app?.describe ?? bundle))" }
+        if let bundle = app?.bundleID, isCallingApp(bundle) { return "a call (in \(app?.describe ?? bundle))" }
         if let word = match(calling) { return "a call (\"\(word)\")" }
-        if let bundle = app?.bundleID, messagingApps.contains(bundle), let word = match(sending) {
+        if let bundle = app?.bundleID, isMessagingApp(bundle), let word = match(sending) {
             return "sending a message (\"\(word)\")"
         }
         return nil

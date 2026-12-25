@@ -43,7 +43,8 @@ enum BacktapeWriter {
         let long = entries.count > 1 && (entries.last!.at.timeIntervalSince(entries.first!.at)).magnitude > 20 * 3600
         var text = ""
         for index in 0..<take {
-            let entry = entries[index * entries.count / take]
+            let sample = take == 1 ? 0 : index * (entries.count - 1) / (take - 1)
+            let entry = entries[sample]
             let time = entry.at.formatted(date: long ? .abbreviated : .omitted, time: .shortened)
             if let by = entry.by {
                 // A step Poki took, for the owner or for an outside agent (BacktapeActivity).
@@ -69,7 +70,7 @@ enum BacktapeWriter {
         sentences that address the person as "you". Leave out buttons, menus, tab names and status \
         bar items. Say only what the text shows. No lists, no headings, no quotation marks.\(who)
         """
-        guard let answer = await answer(to: text, instructions: instructions) else { return nil }
+        guard let answer = await ask(text, instructions: instructions) else { return nil }
         let lines = answer.split(separator: "\n", omittingEmptySubsequences: true)
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#*\"“” ").union(.whitespaces)) }
             .filter { !$0.isEmpty }

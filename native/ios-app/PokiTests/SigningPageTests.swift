@@ -114,6 +114,49 @@ final class SigningPageTests: XCTestCase {
         XCTAssertEqual(core.received, ["https://ani.second.example"])
     }
 
+    func testFailedServerSaveCanRetryTheSameAddressWithoutLeavingThePage() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = scene.screen.bounds
+        defer { window.isHidden = true }
+        let app = AppModel(launcher: FakeLauncher(), pairer: FakePairing())
+        defer { app.stopSession() }
+        let core = AnisetteCore()
+        core.failNextSave = true
+        app.signer.transport = { request, _ in try await core.answer(request) }
+        await app.signer.reload()
+        window.rootViewController = UIHostingController(rootView: NavigationStack { SigningOptionsPage() }.environment(app))
+        window.makeKeyAndVisible()
+        let field = try await settle("the address field shows") { window.textFields.first }
+        _ = try await settle("the field takes the typing") { field.becomeFirstResponder() ? true : nil }
+        field.selectAll(nil)
+        field.insertText("https://ani.retry.example")
+        field.sendActions(for: .editingChanged)
+        field.sendActions(for: .editingDidEndOnExit)
+        _ = try await settle("the first save reports its failure") { app.signer.lastError }
+        XCTAssertEqual(core.received, ["https://ani.retry.example"])
+        XCTAssertEqual(app.signer.customSignInServer, "https://ani.first.example")
+        func attach(_ name: String) {
+            window.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        attach("server-save-failed")
+        defer { attach("server-save-after-retry") }
+
+        field.sendActions(for: .editingDidEndOnExit)
+        _ = try await settle("the unchanged address can be saved again") {
+            app.signer.customSignInServer == "https://ani.retry.example" ? true : nil
+        }
+        XCTAssertEqual(core.received, ["https://ani.retry.example", "https://ani.retry.example"])
+        XCTAssertNil(app.signer.lastError)
+    }
+
     /// ESP-987: with an Apple Account signed in, its row on Signing & Updates stays two short lines whatever
     /// the address, where a long address beside the name left the name a strip one letter wide.
     func testTheAppleAccountRowStaysTwoLinesForALongAddress() {
@@ -149,12 +192,17 @@ final class SigningPageTests: XCTestCase {
 private final class AnisetteCore {
     private var anisette = "https://ani.first.example"
     private(set) var received: [String] = []
+    var failNextSave = false
 
     func answer(_ request: [String: Any]) throws -> Data {
         switch request["op"] as? String {
         case "set_anisette":
             let url = request["url"] as? String ?? ""
             received.append(url)
+            if failNextSave {
+                failNextSave = false
+                throw URLError(.networkConnectionLost)
+            }
             anisette = url
             return try JSONSerialization.data(withJSONObject: ["v": ["anisette": url]])
         case "status":

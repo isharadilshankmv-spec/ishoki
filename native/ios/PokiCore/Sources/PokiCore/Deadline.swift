@@ -28,21 +28,34 @@ final class ResumeOnce<T>: @unchecked Sendable {
 /// runs in a task of its own and is cancelled at the deadline, but never waited for: an operation
 /// that ignores cancellation cannot hold the caller (a task group would wait for it).
 func withDeadline<T: Sendable>(_ seconds: Double, _ what: String, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
-    let holder = LockedBox<(ResumeOnce<T>, Task<Void, Never>)?>(nil)
+    try Task.checkCancellation()
+    let holder = LockedBox<(pending: (ResumeOnce<T>, Task<Void, Never>)?, cancelled: Bool)>((nil, false))
     return try await withTaskCancellationHandler {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
             let once = ResumeOnce(continuation)
-            let work = Task {
-                do { once.resume(.success(try await operation())) } catch { once.resume(.failure(error)) }
+            let work = holder.update { state -> Task<Void, Never>? in
+                guard !state.cancelled, !Task.isCancelled else { return nil }
+                let work = Task {
+                    do {
+                        try Task.checkCancellation()
+                        once.resume(.success(try await operation()))
+                    } catch { once.resume(.failure(error)) }
+                }
+                state.pending = (once, work)
+                return work
             }
-            holder.value = (once, work)
+            guard let work else { once.resume(.failure(CancellationError())); return }
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1e9))
                 if once.resume(.failure(DeadlineExceeded(what: what, seconds: seconds))) { work.cancel() }
             }
         }
     } onCancel: {
-        if let (once, work) = holder.value, once.resume(.failure(CancellationError())) { work.cancel() }
+        let pending = holder.update { state in
+            state.cancelled = true
+            return state.pending
+        }
+        if let (once, work) = pending, once.resume(.failure(CancellationError())) { work.cancel() }
     }
 }
 

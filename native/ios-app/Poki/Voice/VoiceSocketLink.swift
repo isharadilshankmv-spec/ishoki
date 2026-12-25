@@ -295,13 +295,13 @@ final class SocketOpeningAudio: NSObject, OpeningAudioController, @unchecked Sen
         if Task.isCancelled { return .cancelled }
         let muted = isInputMuted()
         let immediateOrStream: (result: LiveInputWaitResult?, waiterID: UUID?, stream: AsyncStream<LiveInputWaitResult>?) = lock.withLock {
+            if case .stopped = state { return (.stopped, nil, nil) }
             if !recoveryPolicy.enabled { return (.skippedDisabled, nil, nil) }
             if muted {
                 recoveryPolicy.setInputMuted(true)
                 return (.skippedMuted, nil, nil)
             }
             if observedLiveInput || recoveryPolicy.hasObservedNonZeroInput { return (.live, nil, nil) }
-            if case .stopped = state { return (.stopped, nil, nil) }
             let waiterID = UUID()
             let (stream, continuation) = AsyncStream<LiveInputWaitResult>.makeStream()
             liveInputWaiters[waiterID] = continuation
@@ -364,9 +364,8 @@ final class SocketOpeningAudio: NSObject, OpeningAudioController, @unchecked Sen
         }
 
         let action: (notifySend: Bool, waiters: [AsyncStream<LiveInputWaitResult>.Continuation], observation: OpeningAudioRecoveryPolicy.InputObservation) = lock.withLock {
-            let isStopped: Bool
-            if case .stopped = state { isStopped = true } else { isStopped = false }
-            let observation = recoveryPolicy.recordInput(frameCount: samples.count, maxSample: maxSample, isStopped: isStopped)
+            if case .stopped = state { return (false, [], .none) }
+            let observation = recoveryPolicy.recordInput(frameCount: samples.count, maxSample: maxSample, isStopped: false)
             var waking: [AsyncStream<LiveInputWaitResult>.Continuation] = []
             if nonZeroEnd != nil {
                 observedLiveInput = true

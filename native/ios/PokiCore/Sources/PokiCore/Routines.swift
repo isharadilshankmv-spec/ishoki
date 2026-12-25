@@ -417,6 +417,8 @@ public struct MemoryChangeRecord: Codable, Equatable, Sendable {
     public var routineName: String?
     public var routineApp: String?
     public var routine: Skill?
+    /// The resulting skill for a new addition; older histories do not have this snapshot.
+    public var routineAfter: Skill? = nil
     /// An edit's text, or a rename's name, before.
     public var previous: String?
     /// The note as it was before an edit (its app, source and lock too), to put back.
@@ -596,12 +598,18 @@ public final class SkillStore: @unchecked Sendable {
     /// Where a copy goes after every change, for Poki Setup's backup (Documents/AgentBackup).
     public let backupDirectory: URL?
     private var lastBackupHash: String?
+    private var pendingOriginal: (data: Data, url: URL)?
 
     public init(url: URL?, backupDirectory: URL? = nil) {
         self.url = url
         self.backupDirectory = backupDirectory
         if let url, let data = try? Data(contentsOf: url) {
             if var saved = try? Self.decoder.decode(MemoryFile.self, from: data) {
+                if !Self.supportedSchemas.contains(saved.schema) {
+                    let aside = url.deletingLastPathComponent().appendingPathComponent("poki-memory.unsupported-\(Self.hash(data)).json")
+                    pendingOriginal = (data, aside)
+                    try? preserveOriginal()
+                }
                 if Self.supportedSchemas.contains(saved.schema), saved.regroupLegacySkills() {
                     saved.schema = Self.schema
                     // Poki Setup may have left a restore in the backup directory for startup to import.
@@ -612,7 +620,7 @@ public final class SkillStore: @unchecked Sendable {
                 file = saved
             } else {
                 // A file this version cannot read is set aside, not written over with an empty memory.
-                let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970)).json")
+                let aside = url.deletingPathExtension().appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString).json")
                 try? FileManager.default.copyItem(at: url, to: aside)
             }
         }
@@ -657,7 +665,21 @@ public final class SkillStore: @unchecked Sendable {
     /// Notified after every change (the app's Memory page).
     public var onChange: (@Sendable () -> Void)?
 
+    private func preserveOriginal() throws {
+        guard let original = pendingOriginal else { return }
+        if FileManager.default.fileExists(atPath: original.url.path) {
+            guard (try? Data(contentsOf: original.url)) == original.data else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+        } else {
+            try original.data.write(to: original.url, options: .atomic)
+        }
+        pendingOriginal = nil
+    }
+
     private func persist(_ snapshot: MemoryFile) throws {
+        // Never replace an unsupported schema before its unrecognized fields are recoverable.
+        try preserveOriginal()
         if let url {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             var diskSnapshot = snapshot
@@ -667,7 +689,10 @@ public final class SkillStore: @unchecked Sendable {
         if let backupDirectory, let data = try? Self.backupData(snapshot) {
             try? FileManager.default.createDirectory(at: backupDirectory, withIntermediateDirectories: true)
             let target = backupDirectory.appendingPathComponent(Self.backupName)
-            try? data.write(to: target, options: .atomic)
+            // Only claim this backup after it reached disk. A failed mirror must not
+            // make our previous backup look like an external restore.
+            do { try data.write(to: target, options: .atomic) }
+            catch { return }
             let hash = Self.hash(data)
             lastBackupHash = hash
             try? hash.write(to: backupDirectory.appendingPathComponent(".last-written"), atomically: true, encoding: .utf8)
@@ -724,8 +749,16 @@ public final class SkillStore: @unchecked Sendable {
     public var notes: [MemoryNote] { withFile { $0.notes } }
     /// The latest changes, newest first.
     public var changes: [MemoryChangeRecord] { withFile { $0.changes ?? [] } }
+    private static func noteIndex(_ idOrText: String, in notes: [MemoryNote]) -> Int? {
+        notes.firstIndex { $0.id == idOrText }
+            ?? notes.firstIndex { $0.text.caseInsensitiveCompare(idOrText) == .orderedSame }
+    }
+
     public func note(_ idOrText: String) -> MemoryNote? {
-        withFile { f in f.notes.first { $0.id == idOrText || $0.text.caseInsensitiveCompare(idOrText) == .orderedSame } }
+        withFile { file in
+            let notes = file.notes
+            return Self.noteIndex(idOrText, in: notes).map { notes[$0] }
+        }
     }
     public var runLog: [SkillRunLog] { withFile { $0.runs } }
 
@@ -772,7 +805,8 @@ public final class SkillStore: @unchecked Sendable {
     /// owner's. False when it was not saved.
     @discardableResult
     public func save(_ skill: Skill) -> Bool {
-        withFile(true) { f in
+        guard !skill.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return withFile(true) { f in
             var s = skill.migrated()
             if let i = f.skills.firstIndex(where: { $0.name.caseInsensitiveCompare(s.name) == .orderedSame }) {
                 let old = f.skills[i]
@@ -791,10 +825,12 @@ public final class SkillStore: @unchecked Sendable {
                 Self.log(&f, MemoryChangeRecord(action: MemoryChangeRecord.edited, id: Self.newID(), at: Date(), by: skill.savedBy,
                                                 routineName: s.name, routineApp: s.app, routine: old))
             } else {
+                let previous = f.skills
                 f.skills.append(s)
                 Self.trim(&f.skills, to: Self.maxSkills, keeping: \.isLocked)
+                guard f.skills.contains(where: { $0.name == s.name }) else { f.skills = previous; return false }
                 Self.log(&f, MemoryChangeRecord(action: MemoryChangeRecord.added, id: Self.newID(), at: Date(), by: skill.savedBy,
-                                                routineName: s.name, routineApp: s.app))
+                                                routineName: s.name, routineApp: s.app, routineAfter: s))
             }
             return true
         }
@@ -816,7 +852,8 @@ public final class SkillStore: @unchecked Sendable {
     /// Renames a routine; an agent cannot rename a locked one, and the owner's rename locks it.
     @discardableResult
     public func rename(_ name: String, to new: String, by: String = SkillStore.owner) -> Bool {
-        withFile(true) { f in
+        guard !new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return withFile(true) { f in
             guard let i = f.skills.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }),
                   !f.skills[i].isLocked || by == Self.owner,
                   // Not onto another routine's name, which would hide that one.
@@ -835,12 +872,25 @@ public final class SkillStore: @unchecked Sendable {
     /// the routine is locked. Without, it is the run's own bookkeeping (counts, the last stop).
     @discardableResult
     public func update(_ name: String, by: String? = nil, _ change: (inout Skill) -> Void) -> Bool {
+        update(name, by: by, renamingTo: nil, change)
+    }
+
+    func update(_ name: String, by: String?, renamingTo newName: String?, _ change: (inout Skill) -> Void) -> Bool {
         withFile(true) { f in
             guard let i = f.skills.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return false }
             guard let by else { change(&f.skills[i]); return true }
             guard !f.skills[i].isLocked || by == Self.owner else { return false }
+            if let newName {
+                guard !newName.isEmpty, !f.skills.indices.contains(where: {
+                    $0 != i && f.skills[$0].name.caseInsensitiveCompare(newName) == .orderedSame
+                }) else { return false }
+            }
             let old = f.skills[i]
             change(&f.skills[i])
+            if let newName {
+                f.skills[i].name = newName
+                if by == Self.owner { f.skills[i].locked = true }
+            }
             Self.log(&f, MemoryChangeRecord(action: MemoryChangeRecord.edited, id: Self.newID(), at: Date(), by: by,
                                             routineName: f.skills[i].name, routineApp: f.skills[i].app, routine: old))
             return true
@@ -859,14 +909,16 @@ public final class SkillStore: @unchecked Sendable {
     /// it came up in; the owner's own notes come locked.
     @discardableResult
     public func remember(_ text: String, by: String, app: String? = nil, heard: NoteOrigin? = nil, locked: Bool = false) -> MemoryNote? {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNoteLength))
         guard !clean.isEmpty else { return nil }
         return withFile(true) { f in
-            if let same = f.notes.first(where: { $0.text.caseInsensitiveCompare(clean) == .orderedSame }) { return same }
-            let note = MemoryNote(id: String(UUID().uuidString.prefix(8)).lowercased(), text: String(clean.prefix(Self.maxNoteLength)), by: by, at: Date(),
+            if let same = f.notes.first(where: { MemoryPage.sameArea($0.app, app) && $0.text.caseInsensitiveCompare(clean) == .orderedSame }) { return same }
+            let note = MemoryNote(id: String(UUID().uuidString.prefix(8)).lowercased(), text: clean, by: by, at: Date(),
                                   locked: locked ? true : nil, app: app, heard: heard)
+            let previous = f
             f.notes.append(note)
             Self.trim(&f.notes, to: Self.maxNotes, keeping: \.isLocked)
+            guard f.notes.contains(where: { $0.id == note.id }) else { f = previous; return nil }
             Self.log(&f, MemoryChangeRecord(action: MemoryChangeRecord.added, id: Self.newID(), at: Date(), by: by, note: note))
             return note
         }
@@ -876,7 +928,7 @@ public final class SkillStore: @unchecked Sendable {
     @discardableResult
     public func forgetNote(_ idOrText: String, by: String = SkillStore.owner) -> Bool {
         withFile(true) { f in
-            guard let i = f.notes.firstIndex(where: { $0.id == idOrText || $0.text.caseInsensitiveCompare(idOrText) == .orderedSame }),
+            guard let i = Self.noteIndex(idOrText, in: f.notes),
                   !f.notes[i].isLocked || by == Self.owner else { return false }
             let old = f.notes.remove(at: i)
             Self.log(&f, MemoryChangeRecord(action: MemoryChangeRecord.forgot, id: Self.newID(), at: Date(), by: by, note: old))
@@ -884,15 +936,16 @@ public final class SkillStore: @unchecked Sendable {
         }
     }
 
-    /// The owner's change to a note: its text and app. It locks, and no longer links to where it was
-    /// heard, since the words are now the owner's.
-    public func editNote(_ id: String, text: String, app: String?? = .none) {
+    /// The owner's change to a note: text, app and final lock state are saved together.
+    /// Locks by default; the editor may explicitly leave it unlocked. The source is cleared.
+    public func editNote(_ id: String, text: String, app: String?? = .none, locked: Bool = true) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         withFile(true) { f in
             guard let i = f.notes.firstIndex(where: { $0.id == id }) else { return }
             let old = f.notes[i]
             f.notes[i].text = String(text.prefix(Self.maxNoteLength))
             if case .some(let app) = app { f.notes[i].app = app }
-            f.notes[i].locked = true
+            f.notes[i].locked = locked ? true : nil
             f.notes[i].heard = nil
             f.notes[i].edited = Date()
             Self.log(&f, MemoryChangeRecord(action: MemoryChangeRecord.edited, id: Self.newID(), at: Date(), by: Self.owner, note: f.notes[i],
@@ -912,13 +965,20 @@ public final class SkillStore: @unchecked Sendable {
             func routineIndex(_ name: String?) -> Int? { name.flatMap { n in f.skills.firstIndex { $0.name.caseInsensitiveCompare(n) == .orderedSame } } }
             if change.page != nil || change.pageBefore != nil {
                 guard Self.undoPage(change, in: &f) else { return false }
+                // The undo's protective lock is not a later content edit. Carry it into
+                // the preceding matching result so the owner can keep undoing history.
+                if change.by != Self.owner, let before = change.pageBefore {
+                    for older in changes.indices where older > c && changes[older].undone != true && changes[older].page == before {
+                        changes[older].page?.locked = true
+                    }
+                }
                 changes[c].undone = true
                 f.changes = changes
                 return true
             }
             switch (change.action, change.note, change.routine) {
             case (MemoryChangeRecord.forgot, var note?, _):
-                guard !f.notes.contains(where: { $0.id == note.id || $0.text.caseInsensitiveCompare(note.text) == .orderedSame }) else { return false }
+                guard !f.notes.contains(where: { $0.id == note.id || (MemoryPage.sameArea($0.app, note.app) && $0.text.caseInsensitiveCompare(note.text) == .orderedSame) }) else { return false }
                 if let locks { note.locked = locks }
                 f.notes.append(note)
             case (MemoryChangeRecord.forgot, nil, var routine?):
@@ -926,13 +986,24 @@ public final class SkillStore: @unchecked Sendable {
                 if let locks { routine.locked = locks }
                 f.skills.append(routine.migrated())
             case (MemoryChangeRecord.added, let note?, _):
-                guard let i = f.notes.firstIndex(where: { $0.id == note.id }) else { return false }
+                guard let i = f.notes.firstIndex(where: { $0.id == note.id }), f.notes[i] == note else { return false }
                 f.notes.remove(at: i)
             case (MemoryChangeRecord.added, nil, _):
                 guard let i = routineIndex(change.routineName) else { return false }
+                if let after = change.routineAfter {
+                    var current = f.skills[i]
+                    // A replay's counters are not a new definition or a replacement identity.
+                    current.runs = after.runs
+                    current.ok = after.ok
+                    current.failuresInARow = after.failuresInARow
+                    current.lastStop = after.lastStop
+                    current.lastMs = after.lastMs
+                    current.fixes = after.fixes
+                    guard current == after else { return false }
+                }
                 f.skills.remove(at: i)
             case (MemoryChangeRecord.edited, let note?, _):
-                guard let i = f.notes.firstIndex(where: { $0.id == note.id }) else { return false }
+                guard let i = f.notes.firstIndex(where: { $0.id == note.id }), f.notes[i] == note else { return false }
                 if var old = change.before {
                     if let locks { old.locked = locks }
                     f.notes[i] = old
@@ -943,7 +1014,8 @@ public final class SkillStore: @unchecked Sendable {
                     if let locks { f.notes[i].locked = locks }
                 }
             case (MemoryChangeRecord.edited, nil, var routine?):
-                guard let i = routineIndex(change.routineName) else { return false }
+                guard let i = routineIndex(change.routineName),
+                      !f.skills.indices.contains(where: { $0 != i && f.skills[$0].name.caseInsensitiveCompare(routine.name) == .orderedSame }) else { return false }
                 routine.locked = locks ?? f.skills[i].locked
                 f.skills[i] = routine.migrated()
             default:
@@ -1003,18 +1075,50 @@ public final class SkillStore: @unchecked Sendable {
     /// notes are added unless the same text is there. Accepts both v1 and v2 backups.
     @discardableResult
     public func importData(_ data: Data, by: String) throws -> String {
+        try importData(data, by: by) { extras in
+            // An agent's memory import must not restore app-owned conversation state.
+            guard Self.isReserved(by), let extrasRestorer else { return false }
+            extrasRestorer(extras)
+            return true
+        }
+    }
+
+    /// The owner's explicit file import can restore app-owned extras without installing
+    /// a global hook that a connected agent could reach through the skills tool.
+    @discardableResult
+    public func importOwnerData(_ data: Data, restoreExtras: ([String: JSON]) throws -> Bool) throws -> String {
+        try importData(data, by: "import", restoreExtras: restoreExtras)
+    }
+
+    private func importData(_ data: Data, by: String, restoreExtras: ([String: JSON]) throws -> Bool) throws -> String {
         var incoming: MemoryFile
         do { incoming = try Self.decoder.decode(MemoryFile.self, from: data) }
         catch { throw ImportError("not an Ishoki agent backup: \(error)") }
         guard incoming.schema.hasPrefix("poki.agent-backup/") else { throw ImportError("not an Ishoki agent backup (schema \(incoming.schema))") }
         guard Self.supportedSchemas.contains(incoming.schema) else { throw ImportError("a backup of a newer Ishoki (\(incoming.schema)); update Ishoki to import it") }
         incoming.regroupLegacySkills()
+        // Validate the envelope and restore explicit owner extras before merging memory.
+        // If the app rejects malformed extras, neither part of this import should change.
+        let restoredExtras = try incoming.extras.map { try restoreExtras($0) } ?? false
+        func normalizedText(_ text: String) -> String {
+            String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxNoteLength))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        incoming.notes = incoming.notes.compactMap { note in
+            var normalized = note
+            normalized.text = normalizedText(note.text)
+            return normalized.text.isEmpty ? nil : normalized
+        }
         var added = 0, replaced = 0, kept = 0, notes = 0
+        var appendedNoteIDs = Set<String>()
         // An agent's import brings what it says, but not the owner's say: nothing comes locked, and
         // nothing claims to be the owner's, an import's or Dream's. A note's "edited" and "heard"
         // are the owner's change and one of our own conversations, so they are not carried either.
         let agent = !Self.isReserved(by)
-        withFile(true) { f in
+        // Publish the merged memory only after its primary file has been written.
+        try withFile { current in
+            var f = current
+            let existingAreas = f.pages.map(\.app)
             for var r in incoming.skills where !r.name.isEmpty {
                 if agent { r.locked = nil; if Self.isReserved(r.savedBy) { r.savedBy = by } }
                 if let i = f.skills.firstIndex(where: { $0.name.caseInsensitiveCompare(r.name) == .orderedSame }) {
@@ -1022,16 +1126,36 @@ public final class SkillStore: @unchecked Sendable {
                     if r.updated > f.skills[i].updated, !f.skills[i].isLocked { f.skills[i] = r; replaced += 1 } else { kept += 1 }
                 } else { f.skills.append(r); added += 1 }
             }
-            for var n in incoming.notes where !f.notes.contains(where: { $0.text.caseInsensitiveCompare(n.text) == .orderedSame }) {
+            Self.trim(&f.skills, to: Self.maxSkills, keeping: \.isLocked)
+            for var n in incoming.notes where !f.notes.contains(where: { MemoryPage.sameArea($0.app, n.app) && normalizedText($0.text).caseInsensitiveCompare(n.text) == .orderedSame }) {
                 if agent { n.locked = nil; n.edited = nil; n.heard = nil; if Self.isReserved(n.by) { n.by = by } }
                 // Another note's id would make forgetting or undoing by id reach the wrong one.
                 if f.notes.contains(where: { $0.id == n.id }) { n.id = String(UUID().uuidString.prefix(8)).lowercased() }
-                f.notes.append(n); notes += 1
+                f.notes.append(n); appendedNoteIDs.insert(n.id)
             }
-            Self.trim(&f.notes, to: Self.maxNotes, keeping: \.isLocked)
+            // Only an owner-directed import/restore may bring page-level owner metadata.
+            // Existing local pages keep their metadata; only newly introduced areas inherit it.
+            if [Self.owner, "import", "restore"].contains(by.lowercased()) {
+                for page in incoming.pages where !existingAreas.contains(where: { MemoryPage.sameArea($0, page.app) }) {
+                    if let i = f.pages.firstIndex(where: { MemoryPage.sameArea($0.app, page.app) }) {
+                        f.pages[i].summary = page.summary
+                        f.pages[i].locked = page.locked
+                        f.pages[i].updated = max(f.pages[i].updated, page.updated)
+                    } else if page.summary != nil {
+                        var restored = page
+                        restored.lines = []
+                        if page.app == nil { f.pages.insert(restored, at: 0) } else { f.pages.append(restored) }
+                    }
+                }
+            }
+            let lockedAreas = Set(f.pages.filter(\.isLocked).map { $0.app?.lowercased() })
+            Self.trim(&f.notes, to: Self.maxNotes) { $0.isLocked || lockedAreas.contains($0.app?.lowercased()) }
+            notes = f.notes.filter { appendedNoteIDs.contains($0.id) }.count
+            try persist(f)
+            current = f
         }
-        if let extras = incoming.extras, !extras.isEmpty { extrasRestorer?(extras) }
-        return "imported: \(added) skills added, \(replaced) replaced by newer ones, \(kept) kept (ours were newer), \(notes) notes added\(incoming.extras?.isEmpty == false ? ", and the app's saved sessions" : "")"
+        onChange?()
+        return "imported: \(added) skills added, \(replaced) replaced by newer ones, \(kept) kept (ours were newer), \(notes) notes added\(restoredExtras ? ", and the app's saved sessions" : "")"
     }
 
     public struct ImportError: Error, CustomStringConvertible {
@@ -1069,7 +1193,7 @@ public final class SkillStore: @unchecked Sendable {
     /// Non-stale skills ranked by current app and task terms. Unrelated skills (score 0) are omitted.
     public func matchingSkills(for task: String, apps: [String] = [], limit: Int = 12) -> [Skill] {
         rankedSkills(in: withFile { $0.skills }, terms: Self.tokens(task), apps: Self.appIDs(apps))
-            .prefix(limit).map(\.skill)
+            .prefix(max(0, limit)).map(\.skill)
     }
 
     private static func appIDs(_ apps: [String]) -> Set<String> {
@@ -1119,7 +1243,7 @@ public final class SkillStore: @unchecked Sendable {
         let targetApps = Self.appIDs(apps)
         let terms = Self.tokens(task)
         let ranked = rankedSkills(in: skills, terms: terms, apps: targetApps)
-        let fit = ranked.prefix(limit).map(\.skill)
+        let fit = ranked.prefix(max(0, limit)).map(\.skill)
         var memoryApps = targetApps
         if memoryApps.isEmpty, let inferred = Self.inferredMemoryApp(terms: terms, skills: ranked, notes: notes) {
             memoryApps.insert(inferred)
@@ -1148,25 +1272,39 @@ public final class SkillStore: @unchecked Sendable {
             fit,
             within: Self.maxBriefLength / 2
         ) { "- \($0.briefLine)" }
-        // Room for the pages' headings and the index of the other pages.
+        // Measure the rendered pages, including headings and summaries, before accepting a note.
         let header = "Saved memory, one page per area (About You holds everywhere, an app's page holds in that app). Apply what is relevant:"
-        let (picked, includedNotes) = section(header, Array(eligible), within: max(0, room - 400)) { "- [\($0.id)] \($0.text)" }
-        var noteLines: [String] = []
-        if !picked.isEmpty {
-            noteLines.append(header)
-            let ids = Set(includedNotes.map(\.id))
+        func renderNotes(_ notes: [MemoryNote]) -> [String] {
+            guard !notes.isEmpty else { return [] }
+            var lines = [header]
+            let ids = Set(notes.map(\.id))
             for page in pages {
                 let shown = page.lines.filter { ids.contains($0.id) }
                 guard !shown.isEmpty else { continue }
-                noteLines.append("\(page.title)\(page.summary.map { " (\($0))" } ?? ""):")
-                noteLines += shown.map { "- [\($0.id)] \($0.text)" }
+                lines.append("\(page.title)\(page.summary.map { " (\($0))" } ?? ""):")
+                lines += shown.map { "- [\($0.id)] \($0.text)" }
             }
+            return lines
+        }
+        var includedNotes: [MemoryNote] = []
+        var noteLines: [String] = []
+        for note in eligible {
+            let candidate = renderNotes(includedNotes + [note])
+            guard candidate.joined(separator: "\n").count <= room else { continue }
+            includedNotes.append(note)
+            noteLines = candidate
         }
         let shownPages = Set(includedNotes.map { $0.app?.lowercased() ?? "" })
         let others = pages.filter { !shownPages.contains($0.app?.lowercased() ?? "") }.prefix(12)
-        if !others.isEmpty {
-            noteLines.append("Other memory pages (skills {action: \"page\", app} reads one): " + others.map { $0.title + ($0.summary.map { " (\($0))" } ?? "") }.joined(separator: "; "))
+        let indexHeader = "Other memory pages (skills {action: \"page\", app} reads one): "
+        var indexEntries: [String] = []
+        for page in others {
+            let entry = page.title + (page.summary.map { " (\($0))" } ?? "")
+            let candidate = indexHeader + (indexEntries + [entry]).joined(separator: "; ")
+            guard (noteLines + [candidate]).joined(separator: "\n").count <= room else { continue }
+            indexEntries.append(entry)
         }
+        if !indexEntries.isEmpty { noteLines.append(indexHeader + indexEntries.joined(separator: "; ")) }
         return TaskBrief(text: (noteLines + skillLines).joined(separator: "\n"), notes: includedNotes)
     }
 
@@ -2426,9 +2564,18 @@ extension Computer {
 extension String {
     /// `{{name}}` replaced by the parameter's value.
     func replacingParams(_ params: [String: String]) -> String {
-        var out = self
-        for (k, v) in params { out = out.replacingOccurrences(of: "{{\(k)}}", with: v) }
-        return out
+        guard !params.isEmpty else { return self }
+        let pattern = params.keys.map { NSRegularExpression.escapedPattern(for: "{{\($0)}}") }
+            .sorted().joined(separator: "|")
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return self }
+        let source = self as NSString
+        let out = NSMutableString(string: self)
+        // Match the original template once; inserted values are literal, not another template.
+        for match in expression.matches(in: self, range: NSRange(location: 0, length: source.length)).reversed() {
+            let key = String(source.substring(with: match.range).dropFirst(2).dropLast(2))
+            if let value = params[key] { out.replaceCharacters(in: match.range, with: value) }
+        }
+        return out as String
     }
 }
 
@@ -2531,7 +2678,10 @@ extension PokiCore {
             let (skill, note) = computer.skill(named: name, description: args["description"]?.string ?? store.skill(named: name)?.description ?? "", read: read, expect: expect, by: by)
             guard let skill else { return fail(note) }
             let replacing = store.skill(named: name) != nil
-            guard store.save(skill) else { return fail("\"\(name)\" \(locked); save this one under another name") }
+            guard store.save(skill) else {
+                if store.skill(named: name) == nil { return fail("skill capacity is occupied by locked entries; ask the owner to remove or unlock an entry before saving") }
+                return fail("\"\(name)\" \(locked); save this one under another name")
+            }
             return ToolResult(text: "skills: \(replacing ? "saved over" : "saved") \"\(skill.name)\" (\(skill.steps.count) steps\(skill.app.map { " in \($0)" } ?? "")\(skill.params.isEmpty ? "" : "; it types " + skill.params.keys.sorted().joined(separator: ", ") + ", which with: changes")\(skill.expect.isEmpty ? "" : "; end check: " + skill.expect.map { "\"\($0)\"" }.joined(separator: ", "))). do {run: \"\(skill.name)\"} repeats it.\(note.isEmpty ? "" : " Note: \(note).")", jpeg: nil)
         case "edit":
             guard let current = store.skill(named: name) else { return fail("no skill named \"\(name)\"") }
@@ -2541,7 +2691,9 @@ extension PokiCore {
                 guard let steps = try? SkillStore.decoder.decode([SkillStep].self, from: Data(text.utf8)), !steps.isEmpty else { return fail("steps must be the JSON array show gives") }
                 newSteps = steps
             }
-            store.update(name, by: by) { r in
+            let rename = args["rename"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if rename == "" { return fail("give the skill a nonblank name") }
+            let updated = store.update(name, by: by, renamingTo: rename) { r in
                 if let d = args["description"]?.string { r.description = d }
                 if let e = args["expect"]?.array { r.expect = e.compactMap(\.string) }
                 if let e = args["read"]?.array { r.read = e.compactMap(\.string) }
@@ -2553,10 +2705,13 @@ extension PokiCore {
                 }
                 r.updated = Date()
             }
-            if let rename = args["rename"]?.string, !rename.isEmpty, !store.rename(name, to: rename, by: by) {
-                return fail("edited \"\(name)\", but kept its name: \"\(rename)\" is another skill's")
+            guard updated else {
+                if let rename, store.skill(named: rename) != nil {
+                    return fail("another skill already uses that name")
+                }
+                return fail("the skill could not be edited because it changed or is locked")
             }
-            return ToolResult(text: "skills: edited \"\(args["rename"]?.string ?? name)\"", jpeg: nil)
+            return ToolResult(text: "skills: edited \"\(rename ?? name)\"", jpeg: nil)
         case "forget":
             if store.skill(named: name)?.isLocked == true { return fail("\"\(name)\" \(locked)") }
             guard store.forget(name, by: by) else { return fail("no skill named \"\(name)\"") }
@@ -2568,7 +2723,11 @@ extension PokiCore {
             let heard = conversation.map { NoteOrigin(session: $0, app: front) }
             let app = args["app"]?.string.flatMap { $0.isEmpty ? nil : $0 }
             if store.page(app)?.isLocked == true { return fail("the page \(app ?? "About You") \(locked)") }
-            guard let note = store.remember(text, by: by, app: app, heard: heard) else { return fail("give the text to remember") }
+            guard let note = store.remember(text, by: by, app: app, heard: heard) else {
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return fail("give the text to remember") }
+                if store.page(app)?.isLocked == true { return fail("the page \(locked)") }
+                return fail("note capacity is occupied by locked entries; ask the owner to remove or unlock an entry before saving")
+            }
             return ToolResult(text: "skills: remembered [\(note.id)] \(note.text)", jpeg: nil)
         case "forget_note":
             let which = args["text"]?.string ?? name

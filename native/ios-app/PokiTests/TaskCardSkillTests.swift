@@ -368,6 +368,33 @@ final class TaskCardSkillTests: XCTestCase {
         try XCTUnwrap(frame1.pngData()).write(to: output.appendingPathComponent("reduce-motion-static.png"))
     }
 
+    func testCompletedCheckIsImmediatelyStaticWithReduceMotion() async throws {
+        try XCTSkipUnless(UIAccessibility.isReduceMotionEnabled, "Requires system Reduce Motion")
+        let (window, cleanup) = try makeTestWindow()
+        defer { cleanup() }
+        window.rootViewController = UIHostingController(rootView:
+            DrawingCheck(color: .black, lineWidth: 8)
+                .frame(width: 120, height: 120)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white))
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(40))
+        let first = captureWindow(window)
+        try await Task.sleep(for: .milliseconds(700))
+        let settled = captureWindow(window)
+        let firstAttachment = XCTAttachment(image: first)
+        firstAttachment.name = "reduced-motion-check-first"
+        firstAttachment.lifetime = .keepAlways
+        add(firstAttachment)
+        let finalAttachment = XCTAttachment(image: settled)
+        finalAttachment.name = "reduced-motion-check-settled"
+        finalAttachment.lifetime = .keepAlways
+        add(finalAttachment)
+        XCTAssertTrue(first.pngData() == settled.pngData(),
+                       "Reduce Motion must show the complete check immediately without drawing it over time")
+    }
+
     // MARK: - Helpers
 
     private func assertMultiColorRainbow(_ sample: SkillRowPixels.Sample, context: String) {

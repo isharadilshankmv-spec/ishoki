@@ -122,6 +122,65 @@ final class AppCapsuleTests: XCTestCase {
         XCTAssertEqual(apps("Buy a red dress and find a podcast"), [])
         XCTAssertEqual(apps("打开QQ 音乐放首歌"), ["com.tencent.QQMusic"])
         XCTAssertEqual(apps("Post on X"), ["com.atebits.Tweetie2"])
+        // Emails, URLs, and dotted domains must not create inline app or connector capsules.
+        for address in [
+            "user@example.com",
+            "foo.bar@trip.com",
+            "hello@wecom.cn",
+            "https://example.com",
+            "https://trip.com",
+            "www.trip.com/hotels",
+            "example.org",
+            "sub.domain.io",
+            "wecom.cn",
+            "user@gmail.com",
+            "wecom!@example.com",
+            "wecom'foo@example.com",
+            "wecom'foo/@example.com",
+            "\"wecom\"@example.com",
+            "\"hello\"@wecom",
+            "@wecom/file",
+            "@wecom/文件",
+            "@wecom/文件/携程",
+            "folder/wecom",
+            "folder/(@wecom)",
+            "folder/携程",
+            "folder/@携程",
+            "folder/目录/携程",
+            "目录/(@wecom)",
+            "目录/@携程",
+            "目录/携程",
+            "/@企业微信",
+            "user@例子wecom",
+            "user@例子Trip.com",
+            "例子.中国/(@wecom)",
+            "@Acme.携程",
+            "Trip.com.中国",
+            "例子.携程.中国",
+            "user@例子.携程.中国",
+            "https://[2001:db8::1]/wecom",
+            "https://user@[2001:db8::1]/wecom",
+            "https://user;tag@localhost/wecom",
+            "https://user(foo)@localhost/wecom",
+            "https://user(foo)@[2001:db8::1]/wecom",
+            "https://例子.中国/wecom",
+            "https://例子.携程.中国",
+            "https://abc例子.cn/wecom",
+            "url=https://example.com/wecom",
+            "URL:https://example.com/wecom",
+            "link=https://例子.中国/wecom",
+            "user@携程.cn",
+            "https://携程.cn",
+            "www.携程.cn",
+            "携程@example.com",
+        ] {
+            XCTAssertEqual(apps(address), [], address)
+            XCTAssertEqual(joined(address), address)
+        }
+        // Standalone app names after an email or standalone dotted brand names still become capsules.
+        XCTAssertEqual(apps("send to user@example.com via wecom"), ["com.tencent.ww"])
+        XCTAssertEqual(apps("Open Trip.com"), ["ctrip.com"])
+        XCTAssertEqual(apps("Use Ele.me"), ["me.ele.ios.eleme"])
     }
 
     func testIconRefreshDuringCompositionRedrawsAfterCommit() throws {

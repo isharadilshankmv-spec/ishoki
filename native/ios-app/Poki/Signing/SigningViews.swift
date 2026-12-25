@@ -494,7 +494,10 @@ struct SigningOptionsPage: View {
         let url = address.trimmingCharacters(in: .whitespaces)
         guard !url.isEmpty, url != saved, url != sent else { return }
         sent = url
-        Task { await signer.setAnisette(url) }
+        Task {
+            await signer.setAnisette(url)
+            if sent == url, signer.customSignInServer != url { sent = nil }
+        }
     }
 }
 

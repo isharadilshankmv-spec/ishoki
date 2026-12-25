@@ -49,6 +49,7 @@ struct State {
 
 static STATE: tokio::sync::Mutex<State> = tokio::sync::Mutex::const_new(State { signer: None, pending: None });
 static HOME: Mutex<Option<PathBuf>> = Mutex::new(None);
+static APP_BUNDLE_ID: Mutex<Option<String>> = Mutex::new(None);
 
 #[derive(Debug)]
 pub struct Failure {
@@ -118,6 +119,135 @@ fn home() -> std::result::Result<PathBuf, Failure> {
     HOME.lock().unwrap().clone().ok_or_else(|| fail("the signer is not configured", "config"))
 }
 
+fn normalize_non_empty(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn configured_bundle_id() -> Option<String> {
+    APP_BUNDLE_ID.lock().unwrap().clone()
+}
+
+fn same_apple_id(a: Option<&str>, b: Option<&str>) -> bool {
+    match (normalize_non_empty(a), normalize_non_empty(b)) {
+        (Some(left), Some(right)) => left.eq_ignore_ascii_case(right),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+fn validate_prepared_manifest(
+    manifest: &Value,
+    expected_bundle_id: Option<&str>,
+    active_team_id: Option<&str>,
+    signed_in: bool,
+    require_expected_bundle_id: bool,
+) -> std::result::Result<(), &'static str> {
+    let manifest_bundle_id = normalize_non_empty(manifest["bundle_id"].as_str());
+    if manifest_bundle_id.is_none() {
+        return Err("bundle_id");
+    }
+    match normalize_non_empty(expected_bundle_id) {
+        Some(expected) => {
+            if manifest_bundle_id != Some(expected) {
+                return Err("bundle_id");
+            }
+        }
+        None if require_expected_bundle_id => return Err("bundle_id_unknown"),
+        None => {}
+    }
+    let manifest_team_id = normalize_non_empty(manifest["team_id"].as_str());
+    if manifest_team_id.is_none() {
+        return Err("team_id");
+    }
+    if !signed_in {
+        return Err("signed_out");
+    }
+    let Some(active_team) = normalize_non_empty(active_team_id) else {
+        return Err("team_id");
+    };
+    if manifest_team_id != Some(active_team) {
+        return Err("team_id");
+    }
+    Ok(())
+}
+
+fn clear_ready_cache_in(home_dir: &Path) {
+    let ready_dir = home_dir.join("ready");
+    if ready_dir.exists() {
+        let _ = std::fs::remove_dir_all(&ready_dir);
+    }
+}
+
+fn prune_ready_cache_in(
+    home_dir: &Path,
+    expected_bundle_id: Option<&str>,
+    active_team_id: Option<&str>,
+    signed_in: bool,
+) {
+    let ready_dir = home_dir.join("ready");
+    let Ok(entries) = std::fs::read_dir(&ready_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let manifest_path = path.join("manifest.json");
+        let valid = std::fs::read(&manifest_path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .is_some_and(|manifest| {
+                validate_prepared_manifest(&manifest, expected_bundle_id, active_team_id, signed_in, false).is_ok()
+            });
+        if !valid {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
+}
+
+fn clear_ready_cache() {
+    if let Some(home_dir) = HOME.lock().unwrap().clone() {
+        clear_ready_cache_in(&home_dir);
+    }
+}
+
+fn prune_ready_cache(active_team_id: Option<&str>, signed_in: bool) {
+    if let Some(home_dir) = HOME.lock().unwrap().clone() {
+        let expected_bundle_id = configured_bundle_id();
+        prune_ready_cache_in(&home_dir, expected_bundle_id.as_deref(), active_team_id, signed_in);
+    }
+}
+
+fn on_sign_in_completed(
+    previous_apple_id: Option<&str>,
+    new_apple_id: Option<&str>,
+    active_team_id: Option<&str>,
+    signed_in: bool,
+) {
+    if !same_apple_id(previous_apple_id, new_apple_id) {
+        clear_ready_cache();
+    } else {
+        prune_ready_cache(active_team_id, signed_in);
+    }
+}
+
+fn invalidate_manifest_cache(manifest_path: &Path) {
+    if let (Some(home_dir), Some(parent)) = (HOME.lock().unwrap().clone(), manifest_path.parent()) {
+        let ready_dir = home_dir.join("ready");
+        let under_ready = parent.parent() == Some(ready_dir.as_path())
+            || match (std::fs::canonicalize(parent), std::fs::canonicalize(&ready_dir)) {
+                (Ok(p), Ok(r)) => p.parent() == Some(r.as_path()),
+                _ => false,
+            };
+        if under_ready {
+            let _ = std::fs::remove_dir_all(parent);
+            return;
+        }
+    }
+    let _ = std::fs::remove_file(manifest_path);
+}
+
 async fn signer(state: &mut State) -> std::result::Result<&mut Signer, Failure> {
     if core::vault::installed().is_none() {
         return Err(fail("the Keychain vault is not installed", "config"));
@@ -158,6 +288,7 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
                 }
             }
             *HOME.lock().unwrap() = Some(dir);
+            *APP_BUNDLE_ID.lock().unwrap() = normalize_non_empty(request["bundle_id"].as_str()).map(String::from);
             Ok(json!({}))
         }
         "status" => {
@@ -194,8 +325,14 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
             let mut state = STATE.lock().await;
             let (id, pw) = (str_of(&request, "apple_id")?.to_string(), str_of(&request, "password")?.to_string());
             let keep = request["keep_password"].as_bool().unwrap_or(true);
-            let pending = signer(&mut state).await?.sign_in_as(&id, &pw, keep, CodeCaller::IosSignIn).await?;
+            let s = signer(&mut state).await?;
+            let previous_apple_id = s.account.apple_id().map(str::to_string);
+            let pending = s.sign_in_as(&id, &pw, keep, CodeCaller::IosSignIn).await?;
             let needs_code = pending.is_some();
+            if !needs_code {
+                let new_apple_id = s.account.apple_id().map(str::to_string);
+                on_sign_in_completed(previous_apple_id.as_deref(), new_apple_id.as_deref(), s.account.team_id.as_deref(), s.signed_in());
+            }
             state.pending = pending;
             Ok(json!({"needs_code": needs_code}))
         }
@@ -205,12 +342,15 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
             signer(&mut state).await?;
             let mem_pending = state.pending.take();
             let s = state.signer.as_mut().unwrap();
+            let previous_apple_id = s.account.apple_id().map(str::to_string);
             let pending = mem_pending.or_else(|| s.pending().cloned()).ok_or_else(|| fail("Sign in again. The verification step has expired.", "needs_person"))?;
             let result = s.finish_sign_in(pending, &code).await;
             if let Err(e) = result {
                 state.pending = s.pending().cloned();
                 return Err(e.into());
             }
+            let new_apple_id = s.account.apple_id().map(str::to_string);
+            on_sign_in_completed(previous_apple_id.as_deref(), new_apple_id.as_deref(), s.account.team_id.as_deref(), s.signed_in());
             Ok(json!({}))
         }
         "cancel_sign_in" => {
@@ -238,6 +378,7 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
             let mut state = STATE.lock().await;
             state.pending = None;
             signer(&mut state).await?.sign_out()?;
+            clear_ready_cache();
             Ok(json!({}))
         }
         "teams" => {
@@ -255,7 +396,10 @@ async fn handle_inner(request: Value, emit_arc: EmitFn) -> Out {
         }
         "choose_team" => {
             let mut state = STATE.lock().await;
-            signer(&mut state).await?.choose_team(str_of(&request, "team_id")?)?;
+            let team_id = str_of(&request, "team_id")?;
+            let s = signer(&mut state).await?;
+            s.choose_team(team_id)?;
+            prune_ready_cache(Some(team_id), s.signed_in());
             Ok(json!({}))
         }
         "set_anisette" => {
@@ -350,6 +494,7 @@ async fn import_identity(request: &Value) -> Out {
     let s = signer(&mut state).await?;
     if s.account.team_id.is_none() {
         s.choose_team(&team)?;
+        prune_ready_cache(Some(&team), s.signed_in());
     }
     std::fs::remove_file(&path)?;
     Ok(json!({"imported": true, "team_id": team, "apple_id": v["apple_id"]}))
@@ -476,6 +621,54 @@ async fn install(request: &Value, reporter: &Reporter) -> Out {
     let phone: Phone = serde_json::from_value(request.clone()).map_err(|e| fail(e.to_string(), "config"))?;
     let manifest_path = PathBuf::from(str_of(request, "manifest")?);
     let manifest: Value = serde_json::from_slice(&std::fs::read(&manifest_path)?).map_err(|e| fail(e.to_string(), "config"))?;
+
+    // Authoritative identity comes strictly from startup configure and the signer's persisted account.
+    // Caller-supplied bundle_id / team_id are cross-checked only and never override authoritative state.
+    let configured_bundle = configured_bundle_id();
+    let (active_team_id, signed_in) = {
+        let mut state = STATE.lock().await;
+        let s = signer(&mut state).await?;
+        (s.account.team_id.clone(), s.signed_in())
+    };
+    if let Err(reason) = validate_prepared_manifest(
+        &manifest,
+        configured_bundle.as_deref(),
+        active_team_id.as_deref(),
+        signed_in,
+        true,
+    ) {
+        if reason == "bundle_id_unknown" {
+            return Err(fail(
+                "Cannot verify the running app bundle identifier before installing. Restart Poki and try again.",
+                "config",
+            ));
+        }
+        invalidate_manifest_cache(&manifest_path);
+        let message = match reason {
+            "bundle_id" => "The prepared build was signed for a different app bundle identifier and cannot update this copy of Poki. Prepare the build again with the same Apple Account and team.",
+            "signed_out" => "Sign in to your Apple Account and prepare the build again before installing.",
+            _ => "The prepared build was signed with a different Apple developer team. Prepare the build again.",
+        };
+        return Err(fail(message, "stale_cache"));
+    }
+
+    if let Some(req_bundle) = normalize_non_empty(request["bundle_id"].as_str()) {
+        if configured_bundle.as_deref() != Some(req_bundle) {
+            return Err(fail(
+                "The install request bundle identifier does not match this copy of Poki. Prepare the build again.",
+                "request_mismatch",
+            ));
+        }
+    }
+    if let Some(req_team) = normalize_non_empty(request["team_id"].as_str()) {
+        if active_team_id.as_deref() != Some(req_team) {
+            return Err(fail(
+                "The install request team does not match the active Apple developer team. Prepare the build again.",
+                "request_mismatch",
+            ));
+        }
+    }
+
     let ipa = PathBuf::from(str_of(&manifest, "ipa")?);
     let mut device = phone.open().await?;
 
@@ -570,8 +763,61 @@ mod tests {
         }
     }
 
+    static TEST_SERIAL: Mutex<()> = Mutex::new(());
+
+    fn reset_test_account(vault: &dyn core::vault::Vault, apple_id: Option<&str>, team_id: Option<&str>) {
+        let account = match apple_id {
+            Some(id) => json!({
+                "session": {
+                    "apple_id": id,
+                    "adsid": "000123-abc",
+                    "gs_idms_token": "idms-tok-1",
+                    "first_name": "Test",
+                    "last_name": "Person",
+                    "sk": "Bw==",
+                    "c": "Yw=="
+                },
+                "team_id": team_id,
+                "needs_reauth": false
+            }),
+            None => json!({
+                "team_id": team_id,
+                "needs_reauth": false
+            }),
+        };
+        vault.set("apple-account", &serde_json::to_vec(&account).unwrap()).unwrap();
+        let _ = vault.delete("pending-sign-in");
+    }
+
+    fn write_ready_fixture(home_dir: &Path, kind: &str, bundle_id: &str, team_id: Option<&str>) -> PathBuf {
+        let dir = home_dir.join("ready").join(kind);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ipa = dir.join("Poki-signed.ipa");
+        std::fs::write(&ipa, b"fake-ipa").unwrap();
+        let mut manifest = json!({
+            "kind": kind,
+            "ipa": ipa.to_string_lossy(),
+            "profiles": [],
+            "bundle_id": bundle_id,
+            "version": "0.6.0",
+            "build": "999",
+            "tag": "app-0.6.0",
+            "team_name": "Test Team",
+            "team_is_free": true,
+            "profile_expires_at": 4_102_444_800i64,
+            "prepared_at": 1_700_000_000i64,
+        });
+        if let Some(team) = team_id {
+            manifest["team_id"] = json!(team);
+        }
+        let manifest_path = dir.join("manifest.json");
+        std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+        manifest_path
+    }
+
     #[test]
     fn concurrent_request_completion_does_not_drop_in_flight_code_request_log() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         crate::pin_crypto_provider();
         let _ = core::vault::install(Box::new(TestVault::default()));
         let vault = core::vault::installed().expect("vault installed");
@@ -694,5 +940,440 @@ mod tests {
                 "unrelated concurrent request must not receive another request's 2fa-code-request log"
             );
         });
+    }
+
+    fn run_test_future<F, T>(fut: F) -> T
+    where
+        F: std::future::Future<Output = T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_stack_size(8 * 1024 * 1024)
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async move { tokio::spawn(fut).await.unwrap() })
+    }
+
+    #[test]
+    fn sign_out_clears_ready_cache() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        let dir = std::env::temp_dir().join(format!("poki-signer-signout-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let update_manifest = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMA", Some("TEAMA"));
+        let refresh_manifest = write_ready_fixture(&dir, "refresh", "nz.zheha.poki.TEAMA", Some("TEAMA"));
+
+        let dir_for_task = dir.clone();
+        run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("alice@example.com"), Some("TEAMA"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(json!({"op": "sign_out"}), |_| {}).await.unwrap();
+        });
+
+        let update_exists = update_manifest.exists();
+        let refresh_exists = refresh_manifest.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!update_exists, "sign_out must clear cached update build in <home>/ready/");
+        assert!(!refresh_exists, "sign_out must clear cached refresh build in <home>/ready/");
+    }
+
+    #[test]
+    fn choose_team_prunes_mismatched_ready_cache_and_keeps_matching() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        let dir = std::env::temp_dir().join(format!("poki-signer-team-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let stale_update = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMA", Some("TEAMA"));
+        let matching_refresh = write_ready_fixture(&dir, "refresh", "nz.zheha.poki.TEAMB", Some("TEAMB"));
+
+        let dir_for_task = dir.clone();
+        run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMB"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("alice@example.com"), Some("TEAMA"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(json!({"op": "choose_team", "team_id": "TEAMB"}), |_| {}).await.unwrap();
+        });
+
+        let stale_exists = stale_update.exists();
+        let matching_exists = matching_refresh.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!stale_exists, "choose_team must remove ready cache signed by a different team");
+        assert!(matching_exists, "choose_team must keep ready cache matching the selected team and bundle id");
+    }
+
+    #[test]
+    fn account_switch_clears_ready_cache_while_same_account_reauth_keeps_matching() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("poki-signer-switch-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let dir_for_task = dir.clone();
+        run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+        });
+
+        // Re-authenticating the same Apple ID keeps matching cache and removes mismatched entries.
+        let matching_update = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMA", Some("TEAMA"));
+        let stale_refresh = write_ready_fixture(&dir, "refresh", "nz.zheha.poki.TEAMB", Some("TEAMB"));
+        on_sign_in_completed(Some("alice@example.com"), Some("ALICE@example.com"), Some("TEAMA"), true);
+        assert!(matching_update.exists(), "same-account re-auth must keep matching ready cache");
+        assert!(!stale_refresh.exists(), "same-account re-auth must prune mismatched ready cache");
+
+        // Signing in with a different Apple Account clears the previous account's ready cache.
+        on_sign_in_completed(Some("alice@example.com"), Some("bob@example.com"), Some("TEAMA"), true);
+        let after_switch_exists = matching_update.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!after_switch_exists, "switching Apple Accounts must clear previous account ready cache");
+    }
+
+    #[test]
+    fn install_rejects_and_invalidates_mismatched_bundle_id_cache() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        let dir = std::env::temp_dir().join(format!("poki-signer-install-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let manifest_path = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMB", Some("TEAMB"));
+
+        let dir_for_task = dir.clone();
+        let manifest_for_task = manifest_path.clone();
+        let err = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("bob@example.com"), Some("TEAMB"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "127.0.0.1",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": manifest_for_task.to_string_lossy(),
+                    "bundle_id": "nz.zheha.poki.TEAMA",
+                    "team_id": "TEAMB"
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+
+        let cache_exists = manifest_path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(err.code, "stale_cache", "mismatched bundle_id must fail before device access, got: {}", err.message);
+        assert!(!cache_exists, "mismatched bundle_id cache must be invalidated on install");
+    }
+
+    #[test]
+    fn install_rejects_and_invalidates_mismatched_team_id_cache() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        let dir = std::env::temp_dir().join(format!("poki-signer-install-team-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let manifest_path = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMA", Some("TEAMA"));
+
+        let dir_for_task = dir.clone();
+        let manifest_for_task = manifest_path.clone();
+        let err = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("bob@example.com"), Some("TEAMB"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "127.0.0.1",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": manifest_for_task.to_string_lossy(),
+                    "bundle_id": "nz.zheha.poki.TEAMA"
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+
+        let cache_exists = manifest_path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(err.code, "stale_cache", "mismatched team_id must fail before device access, got: {}", err.message);
+        assert!(!cache_exists, "mismatched team_id cache must be invalidated on install");
+    }
+
+    #[test]
+    fn install_rejects_and_invalidates_stale_cache_when_signed_out() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        for team_in_manifest in [Some("TEAMA"), None] {
+            let dir = std::env::temp_dir().join(format!(
+                "poki-signer-install-signedout-{}-{}",
+                team_in_manifest.unwrap_or("none"),
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+
+            let manifest_path = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMA", team_in_manifest);
+            let dir_for_task = dir.clone();
+            let manifest_for_task = manifest_path.clone();
+            let err = run_test_future(async move {
+                handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+                reset_test_account(vault, None, None);
+                {
+                    let mut st = STATE.lock().await;
+                    st.signer = None;
+                    st.pending = None;
+                }
+
+                handle(
+                    json!({
+                        "op": "install",
+                        "device_address": "not-an-address",
+                        "pairing_file": "/nonexistent/pairing.plist",
+                        "manifest": manifest_for_task.to_string_lossy()
+                    }),
+                    |_| {},
+                )
+                .await
+                .unwrap_err()
+            });
+
+            let cache_exists = manifest_path.exists();
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(
+                err.code, "stale_cache",
+                "signed-out install with manifest team {:?} must fail with stale_cache before device access, got: {} ({})",
+                team_in_manifest, err.code, err.message
+            );
+            assert!(!cache_exists, "signed-out stale cache ({:?}) must be invalidated", team_in_manifest);
+        }
+    }
+
+    #[test]
+    fn install_rejects_and_invalidates_cache_when_active_team_missing_even_if_manifest_lacks_team() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        let dir = std::env::temp_dir().join(format!("poki-signer-install-missing-team-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let manifest_path = write_ready_fixture(&dir, "update", "nz.zheha.poki.TEAMA", None);
+        let dir_for_task = dir.clone();
+        let manifest_for_task = manifest_path.clone();
+        let err = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("alice@example.com"), None);
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "not-an-address",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": manifest_for_task.to_string_lossy()
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+
+        let cache_exists = manifest_path.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(err.code, "stale_cache", "missing team_id on both account and manifest must fail closed, got: {}", err.message);
+        assert!(!cache_exists, "manifest missing team_id must be invalidated");
+    }
+
+    #[test]
+    fn install_ignores_stale_request_team_and_bundle_id_overrides() {
+        let _guard = TEST_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = core::vault::install(Box::new(TestVault::default()));
+        let vault = core::vault::installed().expect("vault installed");
+
+        // 1. Stale request team_id (TEAMA) must not override active signer team (TEAMB).
+        let dir1 = std::env::temp_dir().join(format!("poki-signer-override-team-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir1);
+        std::fs::create_dir_all(&dir1).unwrap();
+        let stale_manifest = write_ready_fixture(&dir1, "update", "nz.zheha.poki.TEAMA", Some("TEAMA"));
+
+        let dir1_for_task = dir1.clone();
+        let stale_for_task = stale_manifest.clone();
+        let err1 = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir1_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("bob@example.com"), Some("TEAMB"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "not-an-address",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": stale_for_task.to_string_lossy(),
+                    "bundle_id": "nz.zheha.poki.TEAMA",
+                    "team_id": "TEAMA"
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+        let stale_exists = stale_manifest.exists();
+        let _ = std::fs::remove_dir_all(&dir1);
+        assert_eq!(err1.code, "stale_cache", "request team_id must not override signer team_id, got: {}", err1.message);
+        assert!(!stale_exists, "stale manifest must be invalidated even when request sends stale team_id");
+
+        // 2. Stale request bundle_id must not override configured bundle_id.
+        let dir2 = std::env::temp_dir().join(format!("poki-signer-override-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::fs::create_dir_all(&dir2).unwrap();
+        let wrong_bundle_manifest = write_ready_fixture(&dir2, "update", "nz.zheha.poki.TEAMB", Some("TEAMB"));
+
+        let dir2_for_task = dir2.clone();
+        let wrong_bundle_for_task = wrong_bundle_manifest.clone();
+        let err2 = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir2_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("bob@example.com"), Some("TEAMB"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "not-an-address",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": wrong_bundle_for_task.to_string_lossy(),
+                    "bundle_id": "nz.zheha.poki.TEAMB",
+                    "team_id": "TEAMB"
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+        let wrong_bundle_exists = wrong_bundle_manifest.exists();
+        let _ = std::fs::remove_dir_all(&dir2);
+        assert_eq!(err2.code, "stale_cache", "request bundle_id must not override configured bundle_id, got: {}", err2.message);
+        assert!(!wrong_bundle_exists, "wrong bundle_id manifest must be invalidated even when request overrides bundle_id");
+
+        // 3. Conflicting caller request fields on a matching manifest must still be rejected without deleting the valid cache.
+        let dir3 = std::env::temp_dir().join(format!("poki-signer-conflict-request-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir3);
+        std::fs::create_dir_all(&dir3).unwrap();
+        let valid_manifest = write_ready_fixture(&dir3, "update", "nz.zheha.poki.TEAMA", Some("TEAMB"));
+
+        let dir3_for_task = dir3.clone();
+        let valid_for_task = valid_manifest.clone();
+        let err3 = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir3_for_task.to_string_lossy(), "bundle_id": "nz.zheha.poki.TEAMA"}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("bob@example.com"), Some("TEAMB"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "not-an-address",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": valid_for_task.to_string_lossy(),
+                    "bundle_id": "nz.zheha.poki.TEAMA",
+                    "team_id": "TEAMA"
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+        let valid_still_exists = valid_manifest.exists();
+        let _ = std::fs::remove_dir_all(&dir3);
+        assert_eq!(err3.code, "request_mismatch", "conflicting request team_id must be rejected with request_mismatch, got: {}", err3.message);
+        assert!(valid_still_exists, "valid manifest matching signer identity must not be deleted by a conflicting request");
+
+        // 4. Legacy configure without bundle_id must refuse install rather than trusting request bundle_id.
+        let dir4 = std::env::temp_dir().join(format!("poki-signer-missing-configure-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir4);
+        std::fs::create_dir_all(&dir4).unwrap();
+        let legacy_manifest = write_ready_fixture(&dir4, "update", "nz.zheha.poki.TEAMA", Some("TEAMB"));
+
+        let dir4_for_task = dir4.clone();
+        let legacy_for_task = legacy_manifest.clone();
+        let err4 = run_test_future(async move {
+            handle(json!({"op": "configure", "home": dir4_for_task.to_string_lossy()}), |_| {}).await.unwrap();
+            reset_test_account(vault, Some("bob@example.com"), Some("TEAMB"));
+            {
+                let mut st = STATE.lock().await;
+                st.signer = None;
+                st.pending = None;
+            }
+
+            handle(
+                json!({
+                    "op": "install",
+                    "device_address": "not-an-address",
+                    "pairing_file": "/nonexistent/pairing.plist",
+                    "manifest": legacy_for_task.to_string_lossy(),
+                    "bundle_id": "nz.zheha.poki.TEAMA",
+                    "team_id": "TEAMB"
+                }),
+                |_| {},
+            )
+            .await
+            .unwrap_err()
+        });
+        let _ = std::fs::remove_dir_all(&dir4);
+        assert_eq!(err4.code, "config", "missing configured bundle_id must fail before device access, got: {}", err4.message);
+        assert!(err4.message.contains("bundle identifier"), "expected bundle identifier config error, got: {}", err4.message);
     }
 }

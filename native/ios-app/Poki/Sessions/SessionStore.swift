@@ -308,8 +308,14 @@ enum ChatContinuation {
             let listed = choices.compactMap { id in recent.first { $0.id == id } }
             let ordinal = ["第一个": 1, "第一個": 1, "第二个": 2, "第二個": 2, "第三个": 3, "第三個": 3,
                            "the first one": 1, "the second one": 2, "the third one": 3]
-            if let number = Int(request) ?? ordinal[request] {
-                guard choices.indices.contains(number - 1), let selected = listed.first(where: { $0.id == choices[number - 1] }) else {
+            // Preserve a numeric reply's sign; general text normalization strips punctuation.
+            let numeric = text.replacingOccurrences(of: #"[‐‑‒–—−﹣－]"#, with: "-", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines.union(
+                    .punctuationCharacters.subtracting(CharacterSet(charactersIn: "-+"))))
+            // Sign-only wrappers around digits are still a choice attempt, even if malformed.
+            if numeric.range(of: #"^[+-]*\s*[0-9]+\s*[+-]*$"#, options: .regularExpression) != nil || ordinal[request] != nil {
+                guard let number = Int(numeric) ?? ordinal[request], number > 0, number <= choices.count,
+                      let selected = listed.first(where: { $0.id == choices[number - 1] }) else {
                     return .clarify(Array(listed.prefix(5)))
                 }
                 return .resume(selected)
@@ -387,7 +393,11 @@ final class SessionStore {
     @ObservationIgnored private var cachedOrdered: [SavedSession]?
     @ObservationIgnored private var cachedListed: [SavedSession]?
     @ObservationIgnored private var cachedArchived: [SavedSession]?
-    @ObservationIgnored private var savedChatRevisions: [String: UInt64] = [:]
+    private struct SavedChatRevision {
+        weak var chat: ChatModel?
+        let revision: UInt64
+    }
+    @ObservationIgnored private var savedChatRevisions: [String: SavedChatRevision] = [:]
     private(set) var isInitialReady = false
     private(set) var isLoaded = false
     /// A conversation that just left the list, archived or deleted. The screen that still shows it
@@ -803,7 +813,9 @@ final class SessionStore {
         let saved = self.session(chat.sessionID)
         var session = saved ?? SavedSession(id: chat.sessionID, kind: chat.kind, client: chat.requester, title: chat.title,
                                             started: Date(), updated: Date(), live: false, outcome: nil, entries: [], calls: [])
-        let entriesUnchanged = saved != nil && savedChatRevisions[chat.sessionID] == chat.entriesRevision
+        let cachedRevision = savedChatRevisions[chat.sessionID]
+        let entriesUnchanged = saved != nil && cachedRevision?.chat === chat
+            && cachedRevision?.revision == chat.entriesRevision
         let changed = saved == nil || (!entriesUnchanged && session.entries != chat.entries)
         if !entriesUnchanged {
             session.entries = chat.entries
@@ -819,7 +831,7 @@ final class SessionStore {
             if !preservingArchive { session.archived = nil }
         }
         session.live = chat.running
-        savedChatRevisions[chat.sessionID] = chat.entriesRevision
+        savedChatRevisions[chat.sessionID] = SavedChatRevision(chat: chat, revision: chat.entriesRevision)
         guard session != saved else { return }
         put(session)
     }
@@ -1100,12 +1112,53 @@ final class SessionStore {
 
     /// A session from a backup; the newer copy wins.
     func restore(_ data: Data) throws {
+        mergeRestoredSession(try Self.decodeBackupSession(data))
+    }
+
+    /// Only the owner's file-import path calls this. Decode the whole batch before
+    /// writing anything so an invalid record cannot leave a half-imported conversation list.
+    func restoreBackupSessions(_ extras: [String: JSON]) throws -> Bool {
+        guard let value = extras["sessions"] else { return false }
+        guard let records = value.array else { throw CocoaError(.fileReadCorruptFile) }
+        let incoming = try records.map { try Self.decodeBackupSession($0.data()) }
+        var importedIDs: Set<String> = []
+        for record in incoming {
+            // Keep live or strictly newer local conversations outside the import's
+            // persistence result. An equal snapshot may be a failed earlier import.
+            if let local = session(record.id), local.live || local.updated > record.updated { continue }
+            mergeRestoredSession(record)
+            importedIDs.insert(record.id)
+        }
+        // Respect the existing list retention limit; only check retained records.
+        let retainedIDs = importedIDs.filter { session($0) != nil }
+        for id in retainedIDs.sorted() { flush(sessionID: id) }
+        // A failed write remains retryable in memory, but must not be reported as
+        // a completed import. Do not flush or attribute unrelated local failures.
+        guard !retainedIDs.contains(where: { writeFailures.needsFlush($0) }) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return !incoming.isEmpty
+    }
+
+    private static func decodeBackupSession(_ data: Data) throws -> SavedSession {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        var session = try decoder.decode(SavedSession.self, from: data)
-        session.live = false
-        session.expirePendingQuestions()
-        if let mine = self.session(session.id), mine.updated >= session.updated { return }
+        let session = try decoder.decode(SavedSession.self, from: data)
+        // File names are derived from ids. Reject ambiguous or path-like imported ids.
+        guard !session.id.isEmpty, !session.id.contains("/"), !session.id.contains("\\"),
+              !session.id.contains("\0"), session.id != ".", session.id != ".." else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return session
+    }
+
+    private func mergeRestoredSession(_ incoming: SavedSession) {
+        var session = incoming
+        // A live local task must never be replaced by a backup, even if its date is newer.
+        if let mine = self.session(session.id), mine.live || mine.updated >= session.updated { return }
+        // The import has no running engine. Use the same interruption and expired-question
+        // handling as normal relaunch, retaining the existing action evidence.
+        session.markInterruptedTask()
         put(session)
     }
 

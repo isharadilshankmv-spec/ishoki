@@ -35,10 +35,6 @@ public struct StreamTextGuard: Sendable {
     public mutating func feed(_ delta: StreamDelta) -> String {
         guard diverged == nil else { return "" }
         let chars = Array(delta.text)
-        guard let offset = delta.offset else {
-            got.append(contentsOf: chars)
-            return emitNew()
-        }
         if delta.attempt < attempt {
             repeats += 1
             return ""
@@ -49,10 +45,15 @@ public struct StreamTextGuard: Sendable {
             got.removeAll(keepingCapacity: true)
             pending.removeAll(keepingCapacity: true)
         }
+        guard let offset = delta.offset else {
+            got.append(contentsOf: chars)
+            return emitNew()
+        }
         guard offset >= 0 else {
             return stop("a chunk with a negative offset")
         }
-        let end = offset + chars.count
+        let (end, overflow) = offset.addingReportingOverflow(chars.count)
+        guard !overflow else { return stop("a chunk with an unrepresentable end offset") }
         let have = got.count
         if end <= have {
             if Array(got[offset..<end]) != chars {
@@ -156,7 +157,7 @@ public struct SingleLineActionParser: Sendable {
         guard !doneSeen, !chunk.isEmpty else { return [] }
         buffer.append(chunk)
         var results: [ParsedActionLine] = []
-        while let newline = buffer.firstIndex(of: "\n") {
+        while let newline = buffer.firstIndex(where: \.isNewline) {
             let rawLine = String(buffer[..<newline]).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
             buffer = String(buffer[buffer.index(after: newline)...])
             if let parsed = parseOne(rawLine) {
@@ -253,7 +254,8 @@ public struct SingleLineActionParser: Sendable {
             if let quoted = unquote(rest), !quoted.isEmpty {
                 return .action(raw: line, doAction: ["launch": .string(quoted)], targetDescription: nil)
             }
-            guard !rest.isEmpty, !rest.contains(where: \.isWhitespace) else {
+            guard !rest.isEmpty, !rest.contains(where: \.isWhitespace),
+                  !["\"", "'", "“"].contains(where: rest.hasPrefix) else {
                 return .rejected(raw: line, reason: "launch requires a single bundle id or quoted app name")
             }
             return .action(raw: line, doAction: ["launch": .string(rest)], targetDescription: nil)
@@ -404,14 +406,9 @@ public struct SingleLineActionParser: Sendable {
     }
 
     private func unquote(_ s: String) -> String? {
-        let trimmed = s.trimmingCharacters(in: .whitespaces)
-        guard trimmed.count >= 2 else { return nil }
-        let first = trimmed.first!
-        let last = trimmed.last!
-        guard (first == "\"" && last == "\"") || (first == "'" && last == "'") || (first == "“" && last == "”") else {
-            return nil
-        }
-        return unescape(String(trimmed.dropFirst().dropLast()))
+        guard let (value, remainder) = extractLeadingQuoted(s),
+              remainder.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return value
     }
 
     private func extractLeadingQuoted(_ s: String) -> (String, String)? {
@@ -443,8 +440,5 @@ public struct SingleLineActionParser: Sendable {
         return nil
     }
 
-    private func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "\\\"", with: "\"")
-            .replacingOccurrences(of: "\\\\", with: "\\")
-    }
+
 }

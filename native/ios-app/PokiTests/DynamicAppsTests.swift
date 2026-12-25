@@ -9,19 +9,28 @@ final class DynamicAppsTests: XCTestCase {
     private let strava = DynamicApps.Entry(id: "com.strava.stravaride", name: "Strava", user: true)
     private let chagee = DynamicApps.Entry(id: "com.chagee.application.cn", name: "霸王茶姬", user: true)
 
-    private func reset() {
+    private var cacheDirectory: URL!
+    private var cacheFile: URL { cacheDirectory.appendingPathComponent("installed-apps.json") }
+
+    override func setUp() async throws {
         DynamicApps.set([])
-        try? FileManager.default.removeItem(at: InstalledApps.cacheFile)
+        cacheDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DynamicAppsTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
     }
-    override func setUp() async throws { reset() }
-    override func tearDown() async throws { reset() }
+
+    override func tearDown() async throws {
+        DynamicApps.set([])
+        if let cacheDirectory { try FileManager.default.removeItem(at: cacheDirectory) }
+        cacheDirectory = nil
+    }
 
     private func capsules(_ plain: String) -> [String] {
         CapsuleText.segments(plain).compactMap { if case .app(let app, _) = $0 { app.id } else { nil } }
     }
 
     func testConcurrentLookupsShareTheInFlightInventory() async {
-        let apps = InstalledApps()
+        let apps = InstalledApps(cacheFile: cacheFile)
         apps.phone = { [:] }
         let requested = expectation(description: "Inventory request started")
         let lookupStarted = expectation(description: "Concurrent lookup started")
@@ -172,7 +181,7 @@ final class DynamicAppsTests: XCTestCase {
     func testTheSignersAnswerReachesTheNamesTheCapsulesTheIconsAndTheFile() async throws {
         let answer = Data(#"{"v":{"apps":[{"id":"com.strava.stravaride","name":"Strava","bundle_name":"StravaRide","type":"User"},{"id":"com.apple.PrintCenter","bundle_name":"Print Center","type":"System"}]}}"#.utf8)
         var asked: [String: Any] = [:]
-        let apps = InstalledApps()
+        let apps = InstalledApps(cacheFile: cacheFile)
         apps.phone = { ["device_address": "10.7.0.1"] }
         apps.call = { request in asked = request; return answer }
         let told = expectation(forNotification: AppIconStore.changed, object: AppIconStore.shared)
@@ -190,13 +199,13 @@ final class DynamicAppsTests: XCTestCase {
         XCTAssertEqual(capsules("Print Center is slow"), [], "a System app is not")
 
         // The file holds the same list, stays out of backups, and a later launch publishes from it.
-        let file = InstalledApps.cacheFile
+        let file = cacheFile
         let saved = try JSONDecoder().decode([InstalledApps.App].self, from: Data(contentsOf: file))
         XCTAssertEqual(saved, inventory?.apps)
         XCTAssertEqual(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         DynamicApps.set([])
         XCTAssertNil(AppIconStore.bundleID("Strava"))
-        _ = InstalledApps()
+        _ = InstalledApps(cacheFile: cacheFile)
         XCTAssertEqual(capsules("Open Strava and log my run"), ["com.strava.stravaride"])
 
         // A second read fills the same file in place and it is still out of backups.
@@ -208,21 +217,20 @@ final class DynamicAppsTests: XCTestCase {
         let day: TimeInterval = 86_400
         DynamicApps.set([])
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-29 * day)], ofItemAtPath: file.path)
-        _ = InstalledApps()
+        _ = InstalledApps(cacheFile: cacheFile)
         XCTAssertEqual(AppIconStore.bundleID("Strava"), "com.strava.stravaride")
         DynamicApps.set([])
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-31 * day)], ofItemAtPath: file.path)
-        _ = InstalledApps()
+        _ = InstalledApps(cacheFile: cacheFile)
         XCTAssertNil(AppIconStore.bundleID("Strava"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testInstalledLaunchIDResolvesDynamicAppsWithoutApplicationProxy() async throws {
         let answer = Data(#"{"v":{"apps":[{"id":"com.apple.calculator","name":"计算器","type":"System"},{"id":"cn.12306.rails12306","name":"铁路12306","type":"User"},{"id":"com.strava.stravaride","name":"Strava","type":"User"}]}}"#.utf8)
-        let apps = InstalledApps()
+        let apps = InstalledApps(cacheFile: cacheFile)
         apps.phone = { ["device_address": "10.7.0.1"] }
         apps.call = { _ in answer }
-        defer { try? FileManager.default.removeItem(at: InstalledApps.cacheFile) }
         _ = await apps.list()
 
         XCTAssertEqual(KnownApps.installedLaunchID("com.apple.calculator"), "com.apple.calculator")
@@ -235,7 +243,7 @@ final class DynamicAppsTests: XCTestCase {
 
         // Reloading only the disk cache (without a live phone refresh) must not bypass launch preflight.
         DynamicApps.set([])
-        _ = InstalledApps()
+        _ = InstalledApps(cacheFile: cacheFile)
         XCTAssertNil(KnownApps.installedLaunchID("com.apple.calculator"))
         XCTAssertNil(KnownApps.installedLaunchID("Strava"))
     }

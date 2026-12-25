@@ -487,6 +487,7 @@ struct HomePage<Footer: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.coveredByDrawer) private var covered
+    @Environment(\.pokiDetailsOpen) private var settingsOpen
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -530,6 +531,9 @@ struct HomePage<Footer: View>: View {
         .task(id: glassDeferred) {
             guard !glassDeferred else { return }
             await SensesSuggestions.shared.refresh()
+        }
+        .onChange(of: settingsOpen) { _, open in
+            if !open && !glassDeferred { Task { await SensesSuggestions.shared.refresh() } }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { page = $0 }
         // The menu, over the pill (the owner: it opened under the pill, on the message field). The

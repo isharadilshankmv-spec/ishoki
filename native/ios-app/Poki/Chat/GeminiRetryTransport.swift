@@ -20,7 +20,11 @@ private func forwardGeminiError(prefix: Data, overflow: Data,
 struct GeminiRetryTransport: ProviderHTTPClient {
     let underlying: any ProviderHTTPClient
     func send(_ request: URLRequest) async throws -> ProviderHTTPResponse {
-        let response = try await underlying.send(request)
+        try await send(request, timeoutPolicy: .request)
+    }
+
+    func send(_ request: URLRequest, timeoutPolicy: ProviderHTTPTimeoutPolicy) async throws -> ProviderHTTPResponse {
+        let response = try await underlying.send(request, timeoutPolicy: timeoutPolicy)
         guard response.statusCode == 429 else { return response }
         var data = Data()
         var iterator = response.body.makeAsyncIterator()

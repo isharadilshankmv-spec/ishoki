@@ -5,8 +5,10 @@ import SwiftUI
 /// and the owner's own), so a new service is a new descriptor, not a new page. Connected ones come
 /// first with their account count; the rest are under Add Connector, with Add Custom Connector.
 struct ConnectorsView: View {
-    @State private var store = MCPConnectors.shared
+    @State private var store: MCPConnectors
     @State private var addingCustom = false
+
+    init(store: MCPConnectors = .shared) { _store = State(initialValue: store) }
 
     var body: some View {
         List {
@@ -58,8 +60,15 @@ struct ConnectorsView: View {
 
     private func row(_ connector: MCPConnector) -> some View {
         let count = store.accounts(of: connector).count
-        let value: String? = count == 0 ? nil : AppLocalization.text(LocalizedStringResource("^[\(count) Account](inflect: true)"))
-        return ConnectorRow(connector: connector, title: connector.name, value: value)
+        let warns = count == 0 && store.signInProblems[connector.id] != nil
+        let value: String? = if count > 0 {
+            AppLocalization.text(LocalizedStringResource("^[\(count) Account](inflect: true)"))
+        } else if warns {
+            AppLocalization.text(LocalizedStringResource("Needs Attention"))
+        } else {
+            nil
+        }
+        return ConnectorRow(connector: connector, title: connector.name, value: value, warns: warns)
     }
 }
 
@@ -212,7 +221,7 @@ struct ConnectorDetailView: View {
                     .settingsHeader()
                 } footer: {
                     Group {
-                        if let problem { Text(problem).foregroundStyle(Tint.red) }
+                        if let problem = problem ?? store.signInProblems[connector.id] { Text(problem).foregroundStyle(Tint.red) }
                         else if let about = connector.about { Text(LocalizedStringKey(about)) }
                     }
                     .settingsFooter()
@@ -259,6 +268,7 @@ struct ConnectorDetailView: View {
     private func add(_ connector: MCPConnector) async {
         working = true
         problem = nil
+        store.clearSignInProblem(connector.id)
         defer { working = false }
         do {
             _ = try await MCPSignIn.add(connector, token: token)
@@ -393,6 +403,7 @@ extension MCPConnectorAccount.Asks {
 /// what the check found preselected and marked Detected.
 struct AddCustomConnectorView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var draft = CustomConnectorDraft()
     @State private var name = ""
     @State private var address = "https://"
     @State private var checking = false
@@ -470,7 +481,8 @@ struct AddCustomConnectorView: View {
                     .disabled(url == nil || checking)
             }
             .navigationDestination(item: $probe) { found in
-                CustomConnectorDetails(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? (found.serverName ?? url?.host ?? "") : name,
+                CustomConnectorDetails(draft: draft,
+                                       name: name.trimmingCharacters(in: .whitespaces).isEmpty ? (found.serverName ?? url?.host ?? "") : name,
                                        address: url?.absoluteString ?? address, probe: found, finish: { dismiss() })
             }
         }
@@ -567,6 +579,7 @@ struct CustomConnectorDetails: View {
     enum SignIn: Hashable { case now, whenNeeded, none }
     enum Client: Hashable { case automatic, own }
 
+    let draft: CustomConnectorDraft
     let name: String
     let address: String
     let probe: ConnectorProbe
@@ -702,8 +715,7 @@ struct CustomConnectorDetails: View {
         working = true
         problem = nil
         defer { working = false }
-        var connector = MCPConnector(id: "custom-" + UUID().uuidString.prefix(8).lowercased(), name: name, url: address,
-                                     sign: signIn == .none ? .none : .oauth, symbol: "puzzlepiece.extension", custom: true)
+        var connector = draft.connector(name: name, url: address, sign: signIn == .none ? .none : .oauth)
         connector.signInWhenNeeded = signIn == .whenNeeded
         connector.registration = probe.registration
         connector.transport = transport

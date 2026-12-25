@@ -67,6 +67,11 @@ final class TaskAppsTests: XCTestCase {
                        "com.apple.mobileslideshow", "none named: the most actions")
     }
 
+    func testRepeatedLaunchKeepsTheLastOpeningOrder() {
+        let apps = task(launching: [notes, "com.apple.mobileslideshow", notes], steps: [])
+        XCTAssertEqual(apps.target(request: "Open Photos and Notes"), notes)
+    }
+
     func testPokiAndTheHomeScreenAreNoApp() {
         let apps = task(launching: [Bundle.main.bundleIdentifier ?? "Poki"], steps: ["Poki", "Home screen (SpringBoard: the home screen)", "unknown", nil])
         XCTAssertNil(apps.target(request: "打开微信"), "nothing it worked in: no icon rather than the app it names")

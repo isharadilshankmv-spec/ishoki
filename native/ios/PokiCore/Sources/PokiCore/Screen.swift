@@ -742,31 +742,78 @@ extension Runner {
             || failure.message.contains("no element tree: front_app_unresponsive:")
     }
 
+    static let unresponsiveAppGuidance = "the foreground app is unresponsive. Try switching away with launch (another app) or button home first; if the system still does not respond, use handoff to ask the owner to switch out manually."
+
+    /// True when the error specifically indicates an unresponsive foreground app rather than a
+    /// system-level accessibility daemon failure (`accessibility_unresponsive:`), display error,
+    /// or cancellation.
+    func unresponsiveForegroundApp(_ error: Error) -> Bool {
+        guard let failure = error as? RunnerError else { return false }
+        if failure.delivery == .unknown {
+            return failure.message.contains("GET /source did not finish within")
+                || failure.message.contains("did not answer GET /source within")
+        }
+        guard failure.delivery == .notSent else { return false }
+        return failure.message.contains("not sent: the app in front has not answered an accessibility request")
+            || failure.message.contains("not sent: the app in front has not answered GET /source")
+            || failure.message.contains("not sent: the app in front has not answered GET /wda/activeAppInfo")
+            || failure.message.contains("not sent: the app in front has not answered a lookup of the app in front")
+            || failure.message.contains("no element tree: app_unresponsive:")
+            || failure.message.contains("no element tree: front_app_unresponsive:")
+    }
+
     /// /status runs outside the automation queue. Only after it drains, try one shallow
     /// snapshot. A screenshot taken alongside the failed request may predate the launch.
-    func recoverSnapshot(started: Double, until: Double, format: String, expectedApp: String?, wantPicture: Bool) async -> Reading {
+    func recoverSnapshot(started: Double, until: Double, format: String, expectedApp: String?, wantPicture: Bool, unresponsiveApp: Bool = false) async -> Reading {
         let limited = SnapshotLimits(depth: 12, children: min(150, limits.value.children))
         nextLimits.value = limited
         let failed = Reading(notes: ["accessibility is busy or the current screen could not be confirmed. Call look again before acting. Do not repeat an unconfirmed action."], recoveringSnapshot: true)
+        let unresponsiveFailed = Reading(notes: [
+            "accessibility is busy or the current screen could not be confirmed. Call look again before acting. Do not repeat an unconfirmed action.",
+            Self.unresponsiveAppGuidance
+        ], recoveringSnapshot: true)
+        func fail(unresponsive: Bool) -> Reading {
+            (unresponsive && !PhoneOperationCancellation.stopped) ? unresponsiveFailed : failed
+        }
         let idleBy = min(now() + 2.5, until - 0.7)
         while true {
-            guard !PhoneOperationCancellation.stopped, until - now() > 0.6,
-                  let status = try? await raw("GET", "/status", timeout: 0.25, countsAsMiss: false),
+            guard !PhoneOperationCancellation.stopped else { return failed }
+            guard until - now() > 0.6 else { return fail(unresponsive: unresponsiveApp) }
+            guard let status = try? await raw("GET", "/status", timeout: 0.25, countsAsMiss: false),
+                  !PhoneOperationCancellation.stopped,
                   status["ready"]?.bool == true else { return failed }
             if status["busy"] == nil { break }
-            guard now() < idleBy else { return failed }
+            guard now() < idleBy else {
+                let busyRequest = status["busy"]?["request"]?.string
+                let isServerLevel = busyRequest == "a request to the accessibility server"
+                return fail(unresponsive: unresponsiveApp && !isServerLevel)
+            }
             await sleep(seconds: min(0.15, idleBy - now()))
         }
         // A timed-out direct request leaves a stall until a queued operation answers.
         if busyWith != nil {
-            guard (try? await screenSize(timeout: 0.4)) != nil, busyWith == nil else { return failed }
+            do {
+                _ = try await screenSize(timeout: 0.4)
+            } catch {
+                guard !PhoneOperationCancellation.stopped else { return failed }
+                return fail(unresponsive: unresponsiveApp && (unresponsiveForegroundApp(error) || (error as? RunnerError)?.delivery == .unknown))
+            }
+            guard !PhoneOperationCancellation.stopped else { return failed }
+            guard busyWith == nil else { return fail(unresponsive: unresponsiveApp) }
         }
-        guard !PhoneOperationCancellation.stopped, until - now() > 0.6, hasSession else { return failed }
+        guard !PhoneOperationCancellation.stopped, hasSession else { return failed }
+        guard until - now() > 0.6 else { return fail(unresponsive: unresponsiveApp) }
         await useLimits(limited)
         let budget = min(2, until - now() - 0.5)
-        guard settingsApplied.value, limits.value == limited, budget > 0.1, !PhoneOperationCancellation.stopped,
-              let snapshot = try? await tree(timeout: budget, format: format, countsAsMiss: false, appAfterSource: true),
-              let bundle = snapshot.foreground.bundleID, !bundle.isEmpty, snapshot.foreground.pokiPane == nil,
+        guard !PhoneOperationCancellation.stopped, settingsApplied.value, limits.value == limited else { return failed }
+        guard budget > 0.1 else { return fail(unresponsive: unresponsiveApp) }
+        let snapshot: (elements: [Element], foreground: Foreground, screenSize: ScreenSize?)
+        do {
+            snapshot = try await tree(timeout: budget, format: format, countsAsMiss: false, appAfterSource: true)
+        } catch {
+            return fail(unresponsive: unresponsiveForegroundApp(error))
+        }
+        guard let bundle = snapshot.foreground.bundleID, !bundle.isEmpty, snapshot.foreground.pokiPane == nil,
               expectedApp == nil || bundle == expectedApp, !snapshot.elements.isEmpty else { return failed }
         let treeAt = now()
         lastForegroundBundleID.value = bundle
@@ -851,22 +898,25 @@ extension Runner {
         case .failure(let e):
             reading.foreground = (e as? RunnerError)?.foreground
             var stalled = !workspace && stalledSnapshot(e)
+            var lastError: Error = e
+            let heldForegroundRefusal = !stalled && unresponsiveForegroundApp(e) && (e as? RunnerError)?.delivery == .notSent
             // A snapshot the runner refused at once (the app's main loop was busy for the moment:
             // "did not confirm its main run loop is responsive", a transition still running) is
             // asked for once more within the read's time. A timed-out one is not: the runner is
             // still serving it, and a second request would only queue behind it.
             let left = started + timeout - now()
-            if !stalled, (e as? RunnerError)?.delivery == .notSent, left > 1.2 {
+            if !stalled, !heldForegroundRefusal, (e as? RunnerError)?.delivery == .notSent, left > 1.2 {
                 await sleep(seconds: 0.3)
                 do {
                     let again = try await self.tree(timeout: left - 0.4, format: format, workspace: workspace)
                     reading.elements = again.elements; reading.foreground = again.foreground; reading.screenSize = again.screenSize; treeCame = true
                     reading.notes.append("the element tree came on the second try (the first was refused: \(e))")
                 } catch {
+                    lastError = error
                     stalled = !workspace && stalledSnapshot(error)
                     reading.notes.append("no element tree: \(e); a second try within the read's time was refused too")
                 }
-            } else if !stalled, (extra > 2 || (started + timeout + extra - now()) > 1.5), readLimits.smaller != readLimits, "\(e)".contains("did not finish within") || "\(e)".contains("did not answer") {
+            } else if !stalled, !heldForegroundRefusal, (extra > 2 || (started + timeout + extra - now()) > 1.5), readLimits.smaller != readLimits, "\(e)".contains("did not finish within") || "\(e)".contains("did not answer") {
                 // Timed out: a smaller re-read within this call, once the runner is through with the
                 // slow one (nothing is sent to a busy runner). Fewer children per element first: a
                 // dense screen (1,500 cells side by side in the gym) is wide, not deep.
@@ -890,7 +940,11 @@ extension Runner {
                 _ = await picturePart
                 let deadline = min(callEnds.map { $0 - 0.3 } ?? .infinity, max(started + timeout, now()) + extra)
                 return await recoverSnapshot(started: started, until: deadline, format: format,
-                                             expectedApp: targetBundleID ?? reading.foreground?.bundleID, wantPicture: wantPicture)
+                                             expectedApp: targetBundleID ?? reading.foreground?.bundleID, wantPicture: wantPicture,
+                                             unresponsiveApp: unresponsiveForegroundApp(lastError))
+            }
+            if !treeCame, !PhoneOperationCancellation.stopped, unresponsiveForegroundApp(lastError) {
+                reading.notes.append(Self.unresponsiveAppGuidance)
             }
         }
         let treeAt = now()
@@ -906,7 +960,7 @@ extension Runner {
             if treeAt - started < 1.5, !read.isFull, !isExplicitFastVoiceLight {
                 nextLimits.value = read.larger.capped(for: reading.foreground?.bundleID ?? effectiveBundle)
             }
-        } else if !isExplicitFastVoiceLight, let last = reading.notes.last, last.contains("did not finish within") || last.contains("did not answer") {
+        } else if !isExplicitFastVoiceLight, reading.notes.contains(where: { $0.contains("did not finish within") || $0.contains("did not answer") }) {
             nextLimits.value = readLimits.smaller
         }
         switch await picturePart {

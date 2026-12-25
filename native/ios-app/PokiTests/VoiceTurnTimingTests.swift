@@ -13,6 +13,25 @@ private final class DirectVoiceTimingStub: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class PhoneTimingBridgeStub: URLProtocol {
+    static let address = "http://voice-phone-timing.test/voice/0123456789abcdef"
+    override class func canInit(with request: URLRequest) -> Bool {
+        request.url?.host() == "voice-phone-timing.test"
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let token = request.url?.lastPathComponent == "token"
+        let body = token
+            ? #"{"value":"ek_phone_timing","model":"gpt-realtime","local_tools":["get_ios_version","look","open_app","do"]}"#
+            : #"{"error":"unexpected fixture request"}"#
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: token ? 200 : 500,
+                           httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 private final class MacToolsBridgeStub: URLProtocol {
     static let address = "http://voice-mac-tools-timing.test/voice/0123456789abcdef"
     private static let lock = NSLock()
@@ -86,12 +105,14 @@ final class VoiceTurnTimingTests: XCTestCase {
         VoiceDirect.setEnabled(false, in: storage.storage)
         AppLog.shared.clear()
         URLProtocol.registerClass(BridgeStub.self)
+        URLProtocol.registerClass(PhoneTimingBridgeStub.self)
         URLProtocol.registerClass(DirectVoiceTimingStub.self)
         URLProtocol.registerClass(MacToolsBridgeStub.self)
         MacToolsBridgeStub.reset()
     }
 
     override func tearDownWithError() throws {
+        URLProtocol.unregisterClass(PhoneTimingBridgeStub.self)
         URLProtocol.unregisterClass(BridgeStub.self)
         URLProtocol.unregisterClass(DirectVoiceTimingStub.self)
         URLProtocol.unregisterClass(MacToolsBridgeStub.self)
@@ -152,6 +173,77 @@ final class VoiceTurnTimingTests: XCTestCase {
 
     private func waitForDelivered(callID: String, on voice: VoiceModel) async {
         await waitForCondition { voice.calls.first(where: { $0.id == callID })?.delivered == true }
+    }
+
+    func testLaunchTargetAcceptsBothCoreActionForms() {
+        for launch in [#""com.apple.Preferences""#, #"{"bundle":"com.apple.Preferences","fresh":true}"#] {
+            let arguments = #"{"actions":[{"launch":\#(launch)}]}"#
+            XCTAssertEqual(VoiceTurnTarget.fromToolCall(name: "do", arguments: arguments),
+                           .appForeground(name: "Settings", bundleID: "com.apple.Preferences"))
+            let typing = #"{"actions":[{"launch":\#(launch)},{"type":"hello"}]}"#
+            XCTAssertEqual(VoiceTurnTarget.fromToolCall(name: "do", arguments: typing),
+                           .screenText(expected: "hello", app: "com.apple.Preferences"))
+        }
+        for launch in [#"{"bundle":""}"#, #"{"bundle":17}"#, #"{"fresh":true}"#] {
+            XCTAssertNil(VoiceTurnTarget.fromToolCall(name: "do", arguments: #"{"actions":[{"launch":\#(launch)}]}"#))
+        }
+    }
+
+    func testObjectLaunchReadbackKeepsTheStringFormEffectChecks() {
+        let readback = """
+        app: Settings (com.apple.Preferences)   read: 2026-11-27T01:00:00Z (60 ms)
+        elements (1):
+         1 Heading "Settings" [0,0,100,40]
+        """
+        for launch in [#""com.apple.Preferences""#, #"{"bundle":"com.apple.Preferences","fresh":true}"#] {
+            let arguments = #"{"actions":[{"launch":\#(launch)}]}"#
+            for (output, expected) in [
+                (readback, true),
+                (readback.replacingOccurrences(of: "Settings (com.apple.Preferences)", with: "Calculator (com.apple.calculator)"), false),
+                ("not_sent: launch was refused.\n" + readback, false),
+                ("screen_changed: false\n" + readback, false),
+            ] {
+                XCTAssertEqual(VoiceTurnTiming.didTakeEffect(name: "do", arguments: arguments,
+                               actionHost: .phoneLocal, state: .done, output: output), expected, launch)
+            }
+        }
+    }
+
+    func testObjectLaunchWithoutTranscriptRecordsConfirmedTarget() async throws {
+        let time = FakeTime()
+        let arguments = #"{"actions":[{"launch":{"bundle":"com.apple.Preferences","fresh":true}}]}"#
+        let h = makeHarness(time: time, phoneTool: { name, sent in
+            XCTAssertEqual(name, "do")
+            XCTAssertEqual(sent, arguments)
+            await time.clock.sleep(.milliseconds(160))
+            return (
+                """
+                app: Settings (com.apple.Preferences)   read: 2026-11-27T01:00:00Z (60 ms)
+                screen_changed: true (the elements changed)
+                elements (1):
+                 1 Heading "Settings" [0,0,100,40]
+                """, false, Data("settings".utf8)
+            )
+        })
+        let voice = h.voice
+        defer { voice.stop() }
+        XCTAssertTrue(voice.setBridge(BridgeStub.address))
+        voice.muted = true
+        await voice.start(microphone: false)
+        let link = h.link
+        link.play(["type": "session.created"])
+        voice.say(pcm24k: Data(repeating: 0, count: 4_800))
+        link.play(["type": "conversation.item.added", "item": ["role": "user"]])
+        await time.advance(0.10)
+        link.play(
+            ["type": "response.created", "response": ["id": "object-launch"]],
+            ["type": "response.output_item.done", "item": ["type": "function_call", "call_id": "object-launch", "name": "do", "arguments": arguments]],
+            ["type": "response.done", "response": ["id": "object-launch"]]
+        )
+        await time.advance(0.16)
+        XCTAssertEqual(voice.clock.target, .appForeground(name: "Settings", bundleID: "com.apple.Preferences"))
+        XCTAssertEqual(voice.clock.ms(.firstEffectiveAction), 100)
+        XCTAssertEqual(voice.clock.ms(.targetConfirmed), 260)
     }
 
     func testPhoneDirectSilentTurnLogsCompleteTimelineAndAnnotations() async throws {
@@ -327,7 +419,7 @@ final class VoiceTurnTimingTests: XCTestCase {
     func testPhoneCalculatorTarget7RejectsUnconfirmedTouchAndWrongScreen9() async throws {
         let time = FakeTime()
         var step = 0
-        let h = await startMutedSession(time: time, phoneTool: { _, _ in
+        let h = await startMutedSession(bridge: PhoneTimingBridgeStub.address, time: time, phoneTool: { _, _ in
             step += 1
             await time.clock.sleep(.milliseconds(50))
             switch step {
@@ -397,7 +489,7 @@ final class VoiceTurnTimingTests: XCTestCase {
     func testPhoneSettingsEntryDoesNotConfirmBatteryPageUntilItsTitleIsRead() async throws {
         let time = FakeTime()
         var step = 0
-        let h = await startMutedSession(time: time, phoneTool: { _, _ in
+        let h = await startMutedSession(bridge: PhoneTimingBridgeStub.address, time: time, phoneTool: { _, _ in
             step += 1
             await time.clock.sleep(.milliseconds(50))
             let title = step < 3 ? "Settings" : "Battery"
@@ -416,7 +508,7 @@ final class VoiceTurnTimingTests: XCTestCase {
         defer { h.voice.stop() }
         sayAndTranscribe("Open battery settings", on: h)
 
-        for (index, name, args) in [(1, "open_app", #"{"page":"battery"}"#), (2, "look", "{}"), (3, "look", "{}"), (4, "look", "{}")] {
+        for (index, name, args) in [(1, "open_app", #"{"app":"Settings","page":"battery"}"#), (2, "look", "{}"), (3, "look", "{}"), (4, "look", "{}")] {
             await time.advance(0.05)
             h.link.playToolCall("battery-\(index)", name, arguments: args, responseID: "battery-\(index)")
             await time.advance(0.05)
@@ -424,6 +516,9 @@ final class VoiceTurnTimingTests: XCTestCase {
             if index < 3 { XCTAssertNil(h.voice.clock.targetConfirmed, "the Battery entry on Settings must not confirm entering Battery") }
             else { XCTAssertNotNil(h.voice.clock.targetConfirmed, "the Battery page title confirms the target after the action") }
         }
+        XCTAssertEqual(step, 4, "The launch and all three reads must use the local phone fixture")
+        XCTAssertEqual(h.voice.clock.entryRoute, .voiceBridge)
+        XCTAssertEqual(h.voice.clock.actionHost, .phoneLocal)
         XCTAssertEqual(timingLines().filter { $0.contains("event=first_effective_action") }.count, 1)
         XCTAssertEqual(timingLines().filter { $0.contains("event=target_confirmed") }.count, 1)
     }
@@ -513,6 +608,49 @@ final class VoiceTurnTimingTests: XCTestCase {
             XCTAssertNotNil(h.voice.clock.spoken)
             h.voice.stop()
         }
+    }
+
+    func testPreviousTurnToolCompletionDoesNotChangeCurrentTurnClock() async throws {
+        let time = FakeTime()
+        let entered = expectation(description: "Old tool entered")
+        var release: CheckedContinuation<PhoneAnswer, Never>?
+        let h = makeHarness(time: time, phoneTool: { _, _ in
+            await withCheckedContinuation { continuation in
+                release = continuation
+                entered.fulfill()
+            }
+        })
+        let voice = h.voice
+        XCTAssertTrue(voice.setBridge(BridgeStub.address))
+        voice.muted = true
+        await voice.start(microphone: false)
+        defer { release?.resume(returning: ("Old read", false, nil)); voice.stop() }
+        let link = h.link
+        link.play(["type": "session.created"])
+        voice.say(pcm24k: Data(repeating: 0, count: 1_200))
+        link.play(
+            ["type": "response.created", "response": ["id": "old-response"]],
+            ["type": "response.output_item.done", "item": ["type": "function_call", "call_id": "old-read", "name": "look", "arguments": "{}"]],
+            ["type": "response.done", "response": ["id": "old-response"]]
+        )
+        await fulfillment(of: [entered], timeout: 3)
+        let oldTurn = voice.clock.turn
+        await time.advance(0.1)
+        voice.say(pcm24k: Data(repeating: 0, count: 1_200))
+        XCTAssertNotEqual(voice.clock.turn, oldTurn)
+        let currentTurn = voice.clock.turn
+        XCTAssertNil(voice.clock.toolDone)
+        release?.resume(returning: ("Old read", false, nil))
+        release = nil
+        let finished = expectation(for: NSPredicate { _, _ in
+            voice.calls.contains { $0.id == "old-read" && $0.state != .running }
+        }, evaluatedWith: nil)
+        await fulfillment(of: [finished], timeout: 3)
+        XCTAssertEqual(voice.calls.first { $0.id == "old-read" }?.output, "Old read")
+        XCTAssertEqual(voice.clock.turn, currentTurn)
+        XCTAssertNil(voice.clock.toolDone, "An old result must not finish the current turn's tool timing")
+        XCTAssertEqual(voice.clock.phoneLocalMS, 0, "Old duration must stay out of the new turn")
+        XCTAssertNil(voice.clock.delivered, "Old result delivery must not become the new turn's delivery")
     }
 
     func testLateTranscriptDuringPhoneToolStillConfirmsTarget() async throws {
@@ -633,5 +771,78 @@ final class VoiceTurnTimingTests: XCTestCase {
                 XCTAssertFalse(prompt.contains(forbidden), "prompt must not contain \(forbidden)")
             }
         }
+    }
+}
+
+
+final class VoiceObservationSourceTests: XCTestCase {
+    func testOnlyRenderedOCRMetadataIdentifiesPictureText() {
+        func source(_ output: String) -> VoiceObservationSource {
+            VoiceTurnTiming.observationSource(
+                name: "look", actionHost: .phoneLocal, state: .done,
+                output: output, hasScreen: true, usedLiveVision: false
+            )
+        }
+
+        XCTAssertEqual(source("""
+        elements (1):
+        1 StaticText "read from the picture" [0,0,100,30]
+        """), .phoneTreeAndScreenshot)
+        XCTAssertEqual(source("""
+        elements (1): ([collapsed] = one element whose parts are not in the tree; full=true adds the text read from the picture inside it)
+        1 Cell "Label" [0,0,100,30] [collapsed]
+        """), .phoneTreeAndScreenshot)
+        XCTAssertEqual(source("app: Example   read: ok; no text read from the picture"), .phoneTreeAndScreenshot)
+        XCTAssertEqual(source("""
+        elements (1):
+        1 StaticText "Label" [0,0,100,30] (read from the picture)
+        """), .phoneScreenshotOCR)
+        XCTAssertEqual(source("elements (1, read from the picture because the element tree did not come in time; a number taps the text's centre):"), .phoneScreenshotOCR)
+    }
+}
+
+
+@MainActor
+final class VoiceRenderedOCRTests: XCTestCase {
+    private final class OCRHost: CoreHost {
+        func signingKey() throws -> RelayKey { throw URLError(.unsupportedURL) }
+        func accessHashes() -> [String] { [] }
+        func jpeg(fromPNG png: Data, width: Int, quality: Double) throws -> Data { png }
+        func runnerState() -> RunnerState { .automationReady(revision: 1) }
+        func restartRunner() {}
+        func warmUp() {}
+
+        func recognizeText(inPNG png: Data) async -> [RecognizedText]? {
+            [RecognizedText(text: "First line\nSecond line", box: Rect(x: 0, y: 0, width: 0.5, height: 0.5))]
+        }
+    }
+
+    private struct OCRTransport: HTTPTransport {
+        func send(method: String, url: URL, body: Data?, timeout: Double) async throws -> (status: Int, body: Data) {
+            let path = url.path.replacingOccurrences(of: #"^/session/[^/]+"#, with: "", options: .regularExpression)
+            let value: JSON
+            switch path {
+            case "/session": value = ["sessionId": "ocr-fixture"]
+            case "/status": value = ["ready": true]
+            case "/wda/locked": value = false
+            case "/wda/screen": value = ["screenSize": ["width": 390, "height": 844]]
+            case "/wda/activeAppInfo": value = ["bundleId": "com.example.fixture", "name": "Fixture"]
+            case "/screenshot":
+                value = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADklEQVR4nGP4DwYMEAoAU7oL9ZisIGcAAAAASUVORK5CYII="
+            default: throw URLError(.unsupportedURL)
+            }
+            return (200, JSON.object(["value": value]).data())
+        }
+    }
+
+    func testPictureOnlyRendererWithMultilineOCRIsClassifiedAsOCR() async {
+        let core = PokiCore(config: CoreConfig(humanize: false), host: OCRHost(), transport: OCRTransport())
+        let result = await core.tool("look", arguments: "{}")
+        XCTAssertTrue(result.text.contains("elements (1, read from the picture because "), result.text)
+        XCTAssertTrue(result.text.contains("First line\nSecond line"), result.text)
+        XCTAssertEqual(VoiceTurnTiming.observationSource(
+            name: "look", actionHost: .phoneLocal, state: .done,
+            output: result.text, hasScreen: result.jpeg != nil, usedLiveVision: false
+        ), .phoneScreenshotOCR)
     }
 }

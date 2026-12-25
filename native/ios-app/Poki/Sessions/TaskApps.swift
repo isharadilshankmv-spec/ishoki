@@ -49,7 +49,10 @@ struct TaskApps: Equatable {
     /// The task's app, for the request it was asked with.
     func target(request: String) -> String? {
         var candidates: [String] = []
-        for key in launched.isEmpty ? seen : launched where !candidates.contains(key) { candidates.append(key) }
+        for key in launched.isEmpty ? seen : launched {
+            candidates.removeAll { $0 == key }
+            candidates.append(key)
+        }
         let named = AppIconStore.bundleIDs(namedIn: request)
         if launched.isEmpty, !named.isEmpty {
             candidates.removeAll { !named.contains($0) }

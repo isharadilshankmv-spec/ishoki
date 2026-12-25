@@ -298,8 +298,8 @@ public struct SystemOneDecider: Decider {
                 for entry in a["probabilities"]?.array ?? [] {
                     if let value = entry["value"]?.string, let p = entry["probability"]?.double { probabilities[value] = p }
                 }
-                guard let confidence = a["confidence"]?.double ?? probabilities[choice] else { throw DeciderError("\"\(q.id)\" came without a confidence") }
-                out[q.id] = DecisionAnswer(choice: choice, confidence: min(1, max(0, confidence)), probabilities: probabilities)
+                guard let confidence = a["confidence"]?.double ?? probabilities[choice], (0...1).contains(confidence) else { throw DeciderError("\"\(q.id)\" came without a confidence") }
+                out[q.id] = DecisionAnswer(choice: choice, confidence: confidence, probabilities: probabilities)
             }
         }
         return out
@@ -354,34 +354,42 @@ public struct SystemOneDecider: Decider {
                 var probabilities: [String: Double] = [:]
                 for (k, v) in a["probabilities"]?.object ?? [:] { if let p = v.double { probabilities[k] = p } }
                 // Confidence when the provider gives it, else the pick's own probability.
-                guard let confidence = a["confidence"]?.double ?? probabilities[choice] else { throw DeciderError("\"\(q.id)\" came without a confidence") }
-                out[q.id] = DecisionAnswer(choice: choice, confidence: min(1, max(0, confidence)), probabilities: probabilities)
+                guard let confidence = a["confidence"]?.double ?? probabilities[choice], (0...1).contains(confidence) else { throw DeciderError("\"\(q.id)\" came without a confidence") }
+                out[q.id] = DecisionAnswer(choice: choice, confidence: confidence, probabilities: probabilities)
             }
         }
         return out
     }
 
     public func decide(state: JSON, questions: [DecisionQuestion], timeout: Double) async throws -> [String: DecisionAnswer] {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: max(0.3, timeout))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var token = token
-        if let tokenSource {
-            guard let fresh = await tokenSource(), !fresh.isEmpty else { throw DeciderError("the sign-in gave no token; sign in again") }
-            token = fresh
+        try Task.checkCancellation()
+        // Credential refresh and HTTP share the decision's budget. A refresh may ignore cancellation;
+        // check again when it returns so a late token cannot start an expired request.
+        return try await withDeadline(max(0.3, timeout), "the decision") {
+            try Task.checkCancellation()
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: max(0.3, timeout))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            var token = token
+            if let tokenSource {
+                let fresh = await tokenSource()
+                try Task.checkCancellation()
+                guard let fresh, !fresh.isEmpty else { throw DeciderError("the sign-in gave no token; sign in again") }
+                token = fresh
+            }
+            if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            let body = format == .openai ? Self.openAIBody(model: model, state: state, questions: questions) : Self.body(model: model, state: state, questions: questions)
+            request.httpBody = Data(body.serialized().utf8)
+            try Task.checkCancellation()
+            let (status, data) = try await send(request)
+            guard (200..<300).contains(status) else {
+                // The provider's own words go to `detail` only; never the request, which holds the screen.
+                let reply = try? JSON.parse(String(decoding: data, as: UTF8.self))
+                let said = reply?["errors"]?[0]?["message"]?.string ?? reply?["detail"]?.string ?? reply?["error"]?.string ?? reply?["error"]?["message"]?.string ?? ""
+                throw DeciderError("the provider answered \(status)", detail: said)
+            }
+            return try format == .openai ? Self.openAIAnswers(in: data, to: questions) : Self.answers(in: data, to: questions)
         }
-        if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let body = format == .openai ? Self.openAIBody(model: model, state: state, questions: questions) : Self.body(model: model, state: state, questions: questions)
-        request.httpBody = Data(body.serialized().utf8)
-        let send = self.send, posted = request
-        let (status, data) = try await withDeadline(max(0.3, timeout), "the decision") { try await send(posted) }
-        guard (200..<300).contains(status) else {
-            // The provider's own words go to `detail` only; never the request, which holds the screen.
-            let reply = try? JSON.parse(String(decoding: data, as: UTF8.self))
-            let said = reply?["errors"]?[0]?["message"]?.string ?? reply?["detail"]?.string ?? reply?["error"]?.string ?? reply?["error"]?["message"]?.string ?? ""
-            throw DeciderError("the provider answered \(status)", detail: said)
-        }
-        return try format == .openai ? Self.openAIAnswers(in: data, to: questions) : Self.answers(in: data, to: questions)
     }
 
     /// One tiny decision, to tell the owner whether their settings work, and how fast.
@@ -416,7 +424,7 @@ public struct PromptDecider: Decider {
 
     public init(name: String, maxState: Int = 6000, patience: Double = 8, ask: @escaping Ask) {
         self.name = name
-        self.maxState = maxState
+        self.maxState = max(0, maxState)
         self.patience = patience
         self.ask = ask
     }

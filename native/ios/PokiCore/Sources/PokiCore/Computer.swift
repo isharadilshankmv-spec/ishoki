@@ -1932,9 +1932,16 @@ final class Computer: @unchecked Sendable {
             }
         }
 
+        let isPureEscapeAction = actions.count == 1 && (
+            singleKind == .launch || (singleKind == .button && actions[0]["button"]?.text?.lowercased() == "home")
+        )
         // A runner still finishing a request this side gave up on gets nothing new: what is sent now
-        // would wait its turn and run late, after the model had moved on.
-        if await !runner.waitUntilFree(timeout: min(config.actionCap, until - now() - config.readTimeout - 0.5)), let busy = runner.busyWith {
+        // would wait its turn and run late, after the model had moved on. Pure escape actions on an
+        // in-process runner held only by a read-only query bypass this gate so LocalRunner can switch
+        // away from an unresponsive foreground app without waiting 60 s.
+        if !(isPureEscapeAction && runner.canBypassStallForEscape),
+           await !runner.waitUntilFree(timeout: min(config.actionCap, until - now() - config.readTimeout - 0.5)),
+           let busy = runner.busyWith {
             if fastVoiceDirect { return ToolResult(text: "not_sent: runner busy with \(busy).", jpeg: nil, isError: true) }
             return await withPicture("not_sent: the runner is still finishing an earlier \(busy); nothing was sent. Call look again in a few seconds; it answers when the runner is through, or after the restart.", timeout: until - now() - 0.5, isErrorWithoutPicture: false)
         }
@@ -2040,7 +2047,8 @@ final class Computer: @unchecked Sendable {
         var approvedNote: String?
 
         let steps = sensitiveSteps(actions)
-        let sensitive = firstSensitive(actions)
+        let sensitive = firstSensitive(from: steps)
+        let stopsWhenOff = sensitiveSteps(actions, under: config.sensitive.asked(.off)).isEmpty
         // Fast lightweight single-line actions (or any sensitive step after a zero-read streamed tap)
         // re-confirm the foreground conversation, target control, and draft immediately before
         // dispatching an approved sensitive action.
@@ -2082,7 +2090,7 @@ final class Computer: @unchecked Sendable {
                 }
                 let approval = approvals.pending.flatMap { $0.covers(scope, workspaceSession: workspaceSession) ? $0 : nil }
                     ?? approvals.request(app: lastForeground?.describe ?? "unknown", summary: labels(tail), reason: reason, scope: scope, workspaceSession: workspaceSession,
-                                           stopsWhenOff: sensitiveSteps(actions, under: config.sensitive.asked(.off)).isEmpty,
+                                           stopsWhenOff: stopsWhenOff,
                                            session: currentSession, intent: currentIntent ?? Self.stepIntents(tail), sourceSession: sourceSession,
                                            recoveredScreen: recovered)
                 // The time the owner takes is not the actions' time: the clock starts again after it.
@@ -2265,7 +2273,12 @@ final class Computer: @unchecked Sendable {
         let generation = nextActionGeneration()
         let beforePicture = lastPicture
         let actionsStarted = now()
-        let approved = approvedNote == nil ? [:] : Dictionary(steps.map { ($0.at, $0.reason) }, uniquingKeysWith: { a, _ in a })
+        var approved: [Int: Set<String>] = [:]
+        if approvedNote != nil {
+            for step in steps {
+                approved[step.at, default: []].insert(step.reason)
+            }
+        }
         let movedBefore = actions[..<(actions.count - toRun.count)].contains { ActionKind($0)?.changesScreen($0) == true }
         let (moreDid, moreError, moreKind, moreReplayedSkills, beforeLastChange, moreActionFinishedUptime) = await run(toRun, started: started, until: until, numberedFrom: actions.count - toRun.count, moved: movedBefore, approved: approved, skipStillWait: canStreamContinue, onActionSucceeded: onActionSucceeded)
         let firstEffectiveActionUptime = prefixActionFinishedUptime ?? moreActionFinishedUptime
@@ -2804,7 +2817,7 @@ final class Computer: @unchecked Sendable {
     /// deadline. Stops at the first that fails.
     /// `moved`: an action sent before these may have changed the screen (`ActionKind.changesScreen`). `approved`: why the owner
     /// approved an action, by its number in the do.
-    func run(_ actions: [JSON], started: Double, until: Double, numberedFrom offset: Int = 0, moved: Bool = false, approved: [Int: String] = [:], skipStillWait: Bool = false, fastVoiceDirect: Bool = false, typingOrigin: TypingOrigin? = nil, onActionSucceeded: PokiCore.ActionSucceeded?) async -> (did: [String], error: String?, lastKind: String?, replayedSkills: [String], beforeLastChange: [Element]?, firstEffectiveActionUptime: Double?) {
+    func run(_ actions: [JSON], started: Double, until: Double, numberedFrom offset: Int = 0, moved: Bool = false, approved: [Int: Set<String>] = [:], skipStillWait: Bool = false, fastVoiceDirect: Bool = false, typingOrigin: TypingOrigin? = nil, onActionSucceeded: PokiCore.ActionSucceeded?) async -> (did: [String], error: String?, lastKind: String?, replayedSkills: [String], beforeLastChange: [Element]?, firstEffectiveActionUptime: Double?) {
         var did: [String] = []
         var replayedSkills: [String] = []
         var error: String?
@@ -2824,7 +2837,7 @@ final class Computer: @unchecked Sendable {
         for (i, action) in actions.enumerated() {
             let index = offset + i
             let check = moved && !fastVoiceDirect
-                ? await pressNow(action, after: changed, before: beforeChanged, approved: approved[index], until: until - config.readTimeout - 0.5)
+                ? await pressNow(action, after: changed, before: beforeChanged, approved: approved[index] ?? [], until: until - config.readTimeout - 0.5)
                 : (problem: nil, backTarget: nil, fresh: nil)
             if let fresh = check.fresh {
                 knownScreen = fresh
@@ -2956,7 +2969,7 @@ final class Computer: @unchecked Sendable {
     /// two reads in a row that agree (as `wait_until: settled`), within `settleWindow`, so a page still
     /// sliding in is not read as the one it covers; a screen that never holds still is judged on the
     /// latest read.
-    func pressNow(_ action: JSON, after changed: (kind: String, at: Double)?, before: [Element]?, approved: String?, until: Double) async -> (problem: String?, backTarget: BackTarget?, fresh: [Element]?) {
+    func pressNow(_ action: JSON, after changed: (kind: String, at: Double)?, before: [Element]?, approved: Set<String>, until: Double) async -> (problem: String?, backTarget: BackTarget?, fresh: [Element]?) {
         let rules = config.rules
         guard let kind = ActionKind(action), kind.presses(action), rules.enabled || kind == .back else { return (nil, nil, nil) }
         guard let screen = size else {
@@ -2980,9 +2993,15 @@ final class Computer: @unchecked Sendable {
         skillStepApp = elements.foreground.bundleID
         let backTarget = kind == .back ? BackTarget(in: elements.all) : nil
         let scan = SensitiveScan(front: elements.foreground, secureOnScreen: false, elements: listable(elements.all, screen), allElements: elements.all)
+        let mandatory = rules.asked(.off)
+        var unapprovedReasons: [(reason: String, mandatory: Bool)] = []
         for press in presses(kind, action, scan, unread: false, backTarget: backTarget) {
-            guard let reason = rules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll), reason != approved else { continue }
-            return ("the action before it may have changed the screen, and where it touches now it needs the owner's approval (\(reason)). Choose the remaining actions from the fresh screen below and send them in a new do", nil, elements.all)
+            guard let reason = rules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll), !approved.contains(reason) else { continue }
+            let isMandatory = mandatory.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll) != nil
+            unapprovedReasons.append((reason, isMandatory))
+        }
+        if let top = unapprovedReasons.first(where: \.mandatory) ?? unapprovedReasons.first {
+            return ("the action before it may have changed the screen, and where it touches now it needs the owner's approval (\(top.reason)). Choose the remaining actions from the fresh screen below and send them in a new do", nil, elements.all)
         }
         if let moved = movedUnder(kind, action, fresh: elements.all, screen: screen) {
             if moved.coveredByKeyboard {
@@ -4204,7 +4223,8 @@ final class Computer: @unchecked Sendable {
                 cancelPreparedCapture()
                 if runner.stalledSnapshot(error) {
                     result.reading = await runner.recoverSnapshot(started: started, until: until - 0.3, format: config.treeFormat,
-                                                                  expectedApp: bundleID, wantPicture: wantPicture)
+                                                                  expectedApp: bundleID, wantPicture: wantPicture,
+                                                                  unresponsiveApp: runner.unresponsiveForegroundApp(error))
                     result.reason = "launch snapshot stalled"
                     return result
                 }
@@ -4842,18 +4862,41 @@ final class Computer: @unchecked Sendable {
         var scan = SensitiveScan(front: lastForeground, secureOnScreen: lastElements.contains(where: \.isSecure))
         var matches: [(at: Int, reason: String)] = []
         for (at, action) in actions.enumerated() {
-            if let reason = sensitive(action, &scan, under: rules) { matches.append((at, reason)) }
+            for reason in sensitiveAll(action, &scan, under: rules) {
+                matches.append((at, reason))
+            }
         }
         return matches
     }
 
-    /// Where approval begins, with every reason the remaining batch must wait.
+    /// Where approval begins, consolidating all distinct sensitive reasons across the batch.
     func firstSensitive(_ actions: [JSON]) -> (at: Int, reason: String)? {
-        let matches = sensitiveSteps(actions)
+        firstSensitive(from: sensitiveSteps(actions))
+    }
+
+    func firstSensitive(from matches: [(at: Int, reason: String)]) -> (at: Int, reason: String)? {
         guard let first = matches.first else { return nil }
-        guard matches.count > 1 else { return first }
-        let reasons = matches.map { "action \($0.at + 1): \($0.reason)" }.joined(separator: "; ")
+        var seen = Set<String>()
+        var distinct: [(at: Int, reason: String)] = []
+        for match in matches where seen.insert(match.reason).inserted {
+            distinct.append(match)
+        }
+        guard distinct.count > 1 else { return first }
+        let reasons = distinct.map { "action \($0.at + 1): \($0.reason)" }.joined(separator: "; ")
         return (first.at, "multiple sensitive actions: " + reasons)
+    }
+
+    /// Finds all compact textless interactive controls with an accessibility identifier at `point`
+    /// from the full accessibility tree, ordered smallest-first, so icon-only controls omitted from
+    /// `listable` are checked in addition to any listed control at the same point.
+    func identifierControls(at point: (x: Double, y: Double), in all: [Element]) -> [Element] {
+        all.filter { e in
+            !e.hasText
+                && !(e.identifier?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                && ["Button", "MenuItem", "Link", "Image", "Other"].contains(e.type)
+                && !e.frame.isEmpty
+                && e.frame.contains(point)
+        }.sorted { $0.frame.area < $1.frame.area }
     }
 
     /// How a press is judged. `tap`: as a tap is, also by where it lands on a screen not read yet or at
@@ -4883,6 +4926,22 @@ final class Computer: @unchecked Sendable {
             let e = unread ? nil : scan.elements == nil || atPoint ? target(spec, in: scan.elements) : under(try? point(spec))
             return (localDrag && isPhotoContent(e) ? nil : control(e), atPoint, .tap)
         }
+        /// Preserves the listed control at `spec` and appends any compact textless controls with
+        /// accessibility identifiers under the same point, so a decorative child icon never masks a
+        /// visible Pay/Delete button while textless icon buttons remain guarded.
+        func taps(_ spec: JSON?) -> [(element: Element?, atPoint: Bool, judged: Press)] {
+            guard let base = at(spec) else { return [] }
+            guard !unread, base.atPoint, let spec, let p = try? point(spec) else { return [base] }
+            let unlabeled = identifierControls(at: p, in: scan.allElements ?? lastAll)
+                .compactMap { candidate -> Element? in
+                    guard !(localDrag && isPhotoContent(candidate)), let ctrl = control(candidate) else { return nil }
+                    return ctrl == base.element ? nil : ctrl
+                }
+            if base.element == nil, !unlabeled.isEmpty {
+                return unlabeled.map { ($0, base.atPoint, .tap) }
+            }
+            return [base] + unlabeled.map { ($0, base.atPoint, .tap) }
+        }
         func stroke(in spec: JSON?, _ direction: String, _ distance: String) -> [(element: Element?, atPoint: Bool, judged: Press)] {
             guard !unread, let screen = size, let path = try? swipePath(try area(spec, screen), direction, distance) else { return [] }
             return strokeBetween((path.0, path.1), (path.2, path.3))
@@ -4901,17 +4960,22 @@ final class Computer: @unchecked Sendable {
             return e.frame.width * e.frame.height > Self.contentShare * screen.width * screen.height ? nil : e
         }
         switch kind {
-        case .tap, .longPress, .pinch, .adjust: return [at(spec)].compactMap { $0 }
+        case .tap, .longPress, .pinch, .adjust: return taps(spec)
         // The field is tapped before the text goes.
-        case .type: return [at(action["ref"])].compactMap { $0 }
+        case .type: return taps(action["ref"])
         case .drag:
-            if spec?["to_pane"] != nil { return [at(spec?["from"])].compactMap { $0 } }
+            if spec?["to_pane"] != nil { return taps(spec?["from"]) }
             // A drag is a stroke: moving a floating button or a slider presses nothing on the way. One
             // that picks something up first (hold_ms) drops it on what lies at its end, judged by that
-            // element's words (a drop on Delete).
+            // element's words (a drop on Delete, including textless identifier targets).
             let ends: (from: JSON?, to: JSON?) = if let a = spec?.array, a.count == 4 { ([a[0], a[1]], [a[2], a[3]]) } else { (spec?["from"], spec?["to"]) }
-            guard let from = at(ends.from), let to = at(ends.to) else { return [] }
-            if (spec?["hold_ms"]?.double ?? 0) > 0 { return to.element == nil ? [] : [(to.element, to.atPoint, .stroke)] }
+            guard let from = at(ends.from) else { return [] }
+            if (spec?["hold_ms"]?.double ?? 0) > 0 {
+                return taps(ends.to).compactMap { press in
+                    press.element.map { ($0, press.atPoint, .stroke) }
+                }
+            }
+            guard let to = at(ends.to) else { return [] }
             guard let a = try? point(ends.from ?? .null), let b = try? point(ends.to ?? .null) else { return from.element != nil && from.element == to.element ? [(from.element, false, .stroke)] : [] }
             return strokeBetween(a, b)
         case .back:
@@ -4924,12 +4988,19 @@ final class Computer: @unchecked Sendable {
     }
 
     /// Why this action needs the owner's approval, or nil; `scan` moves on past it. `do` checks its
-    /// actions with it before sending any, and a routine run each step before it sends it.
+    /// actions with `sensitiveAll` before sending any, and a routine run checks each step with this.
     func sensitive(_ action: JSON, _ scan: inout SensitiveScan, under override: SensitivityRules? = nil) -> String? {
+        sensitiveAll(action, &scan, under: override).first
+    }
+
+    /// All distinct sensitivity reasons for one action, ordering mandatory rules before optional ones
+    /// so overlapping controls at the same coordinates (such as visible Send over a textless payButton)
+    /// never hide a payment or deletion behind an optional reason.
+    func sensitiveAll(_ action: JSON, _ scan: inout SensitiveScan, under override: SensitivityRules? = nil) -> [String] {
         let rules = override ?? config.rules
-        guard rules.enabled, let kind = ActionKind(action) else { return nil }
+        guard rules.enabled, let kind = ActionKind(action) else { return [] }
         defer { if kind.movesScreen { scan.moved = true } }
-        let messaging = scan.front?.bundleID.map(rules.messagingApps.contains) ?? false
+        let messaging = rules.isMessagingApp(scan.front?.bundleID)
         // In a messaging app, after an action that may have opened another screen, that screen is not
         // read yet: the composer's Send sits where the list had nothing, and the search field's number
         // from the list no longer says where typed text goes.
@@ -4937,18 +5008,48 @@ final class Computer: @unchecked Sendable {
         let app = scan.front?.describe ?? "unknown"
         let spec = action[kind.rawValue] ?? .null
         if kind == .drag, spec["to_pane"] != nil, let destination = selectedPane?.other,
-           destination != "com.apple.mobilenotes" { return "dropping content into \(destination)" }
+           destination != "com.apple.mobilenotes" { return ["dropping content into \(destination)"] }
         let tree = scan.read ? (scan.allElements ?? lastAll) : []
         if kind == .tap { scan.typingTarget = unread ? nil : target(spec, in: scan.elements) }
-        for press in presses(kind, action, scan, unread: unread) {
-            if let r = rules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: scan.secureOnScreen, in: tree) { return r }
-            guard press.judged == .tap else { continue }
-            if unread, messaging { return "sending a message (a tap in \(app) on a screen not read yet)" }
-            // Elsewhere a press on a screen not read yet (after a launch, a run or a tap that opened
-            // another screen) is judged when it is sent: `pressNow` reads the screen it lands on and
-            // holds it there if a Delete or a Pay lies under it. Asking up front for every such press
-            // made the owner approve a Back after a drag, and kept agents from chaining steps.
+        let mandatoryRules = rules.asked(.off)
+        var mandatoryReasons: [String] = []
+        var optionalReasons: [String] = []
+        func record(_ reason: String, mandatory: Bool) {
+            if mandatory {
+                if !mandatoryReasons.contains(reason) { mandatoryReasons.append(reason) }
+            } else if !mandatoryReasons.contains(reason), !optionalReasons.contains(reason) {
+                optionalReasons.append(reason)
+            }
         }
+        var unreadMessagingTap = false
+        for press in presses(kind, action, scan, unread: unread) {
+            if let r = rules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: scan.secureOnScreen, in: tree) {
+                let isMandatory = mandatoryRules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: scan.secureOnScreen, in: tree) != nil
+                record(r, mandatory: isMandatory)
+                continue
+            }
+            guard press.judged == .tap else { continue }
+            if unread, messaging {
+                unreadMessagingTap = true
+            }
+        }
+        if unreadMessagingTap, mandatoryReasons.isEmpty {
+            // When the current screen is still known, surface any mandatory rule on the targeted
+            // control (such as a payment or dialog deletion) instead of hiding it behind a generic
+            // unread messaging tap reason.
+            if scan.read {
+                for knownPress in presses(kind, action, scan, unread: false) {
+                    if let r = mandatoryRules.reason(touching: knownPress.element, typing: false, app: knownPress.judged == .stroke ? nil : scan.front, secureOnScreen: scan.secureOnScreen, in: tree) {
+                        record(r, mandatory: true)
+                    }
+                }
+            }
+            if mandatoryReasons.isEmpty, optionalReasons.isEmpty {
+                record("sending a message (a tap in \(app) on a screen not read yet)", mandatory: false)
+            }
+        }
+        let pressReasons = mandatoryReasons + optionalReasons
+        if !pressReasons.isEmpty { return pressReasons }
         switch kind {
         case .launch:
             scan.front = Foreground(bundleID: spec.string ?? spec["bundle"]?.string, name: nil)
@@ -4961,8 +5062,8 @@ final class Computer: @unchecked Sendable {
             // (launched first), running it is input there.
             let name = spec.string ?? spec["name"]?.string ?? ""
             let routineApp = memory?.routine(named: name)?.app
-            for bundle in [scan.front?.bundleID, routineApp].compactMap({ $0 }) where rules.guardedApps.contains(bundle) {
-                return "input in \(bundle == scan.front?.bundleID ? scan.front?.describe ?? bundle : bundle) (skill \"\(name)\")"
+            for bundle in [scan.front?.bundleID, routineApp].compactMap({ $0 }) where rules.isGuardedApp(bundle) {
+                return ["input in \(bundle == scan.front?.bundleID ? scan.front?.describe ?? bundle : bundle) (skill \"\(name)\")"]
             }
             if let routineApp { scan.front = Foreground(bundleID: routineApp, name: nil) }
             scan.read = false; scan.typingTarget = nil
@@ -4981,36 +5082,36 @@ final class Computer: @unchecked Sendable {
                 }
             }
             let launched = pathLaunches(spec["steps"]?.array ?? spec.array ?? [])
-            for bundle in [scan.front?.bundleID].compactMap({ $0 }) + launched where rules.guardedApps.contains(bundle) {
-                return "input in \(bundle == scan.front?.bundleID ? scan.front?.describe ?? bundle : bundle) (a path)"
+            for bundle in [scan.front?.bundleID].compactMap({ $0 }) + launched where rules.isGuardedApp(bundle) {
+                return ["input in \(bundle == scan.front?.bundleID ? scan.front?.describe ?? bundle : bundle) (a path)"]
             }
             if let last = launched.last { scan.front = Foreground(bundleID: last, name: nil) }
             scan.read = false; scan.typingTarget = nil
         case .type:
-            guard let text = spec.text else { return nil }
+            guard let text = spec.text else { return [] }
             let e = if let ref = action["ref"] {
                 unread ? nil : (scan.elements == nil ? refs[ref.int ?? -1] : nil) ?? scan.typingTarget
             } else {
                 scan.read ? scan.typingTarget : nil
             }
             scan.typingTarget = e
-            if let r = rules.reason(touching: e, typing: true, app: scan.front, secureOnScreen: scan.read && scan.secureOnScreen && e == nil, in: tree) { return r }
-            if messaging, text.contains(where: \.isNewline), !Self.isSearch(e) { return "sending a message (a return typed in \(app))" }
+            if let r = rules.reason(touching: e, typing: true, app: scan.front, secureOnScreen: scan.read && scan.secureOnScreen && e == nil, in: tree) { return [r] }
+            if messaging, text.contains(where: \.isNewline), !Self.isSearch(e) { return ["sending a message (a return typed in \(app))"] }
         case .key:
             let key = spec.text ?? ""
             if key.lowercased() == "return", let field = scan.typingTarget, rules.reason(touching: field, typing: true, app: scan.front, secureOnScreen: false, in: tree) != nil {
-                return "submitting a password field"
+                return ["submitting a password field"]
             }
             // Return is the send key in WeChat, WhatsApp and Telegram: typed text goes out on it.
             if messaging, (Self.keyText[key.lowercased()] ?? key).contains(where: \.isNewline), !Self.isSearch(scan.typingTarget) {
-                return "sending a message (return in \(app))"
+                return ["sending a message (return in \(app))"]
             }
             // Waiting, handing the screen over, swipes, Home and launches are not input in a guarded app.
-            if let bundle = scan.front?.bundleID, rules.guardedApps.contains(bundle) { return "input in \(app)" }
+            if let bundle = scan.front?.bundleID, rules.isGuardedApp(bundle) { return ["input in \(app)"] }
         case .button, .tap, .back, .handoff, .swipe, .scrollTo, .longPress, .drag, .adjust, .pinch, .waitUntil, .wait:
             break
         }
-        return nil
+        return []
     }
 
     /// A search field: return there searches, it sends nothing.

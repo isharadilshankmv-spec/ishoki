@@ -1,6 +1,19 @@
 import Foundation
 import UserNotifications
 
+enum SensesNotice {
+    static let id = "poki.senses.recording"
+    static func due(now: Date, last: Date?) -> Bool { false }
+}
+@MainActor
+final class LocalHistory {
+    static let shared = LocalHistory()
+    var openSettings = false
+    var recording = false
+    var isAuthorized = false
+    var pausedForTask = false
+}
+
 enum ApprovalNotice {
     static let allow = "approval.allow"
     static let deny = "approval.deny"

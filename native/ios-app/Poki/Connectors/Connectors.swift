@@ -74,6 +74,16 @@ struct MCPConnector: Identifiable, Hashable, Codable {
     ]
 }
 
+/// One Add Custom Connector flow keeps its identity across retries and navigation between steps.
+struct CustomConnectorDraft {
+    private let id = "custom-" + UUID().uuidString.prefix(8).lowercased()
+
+    func connector(name: String, url: String, sign: MCPConnector.Sign) -> MCPConnector {
+        MCPConnector(id: id, name: name, url: url, sign: sign,
+                     symbol: "puzzlepiece.extension", custom: true)
+    }
+}
+
 /// One signed-in account of a connector.
 struct MCPConnectorAccount: Identifiable, Hashable, Codable {
     enum Asks: String, Codable, CaseIterable, Identifiable {
@@ -116,19 +126,24 @@ final class MCPConnectors {
     private(set) var tools: [UUID: [McpTool]] = [:]
     /// What went wrong reaching an account, in words, until it is reached.
     private(set) var problems: [UUID: String] = [:]
+    /// What went wrong signing in a deferred connector on first use, until a sign-in succeeds.
+    private(set) var signInProblems: [String: String] = [:]
 
     private let defaults: UserDefaults
+    private let publishesCapsules: Bool
+    private var removedAccountIDs: Set<UUID> = []
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, publishCapsules: Bool = true) {
         self.defaults = defaults
+        self.publishesCapsules = publishCapsules
         custom = (defaults.data(forKey: Self.customKey)).flatMap { try? JSONDecoder().decode([MCPConnector].self, from: $0) } ?? []
         accounts = (defaults.data(forKey: Self.accountsKey)).flatMap { try? JSONDecoder().decode([MCPConnectorAccount].self, from: $0) } ?? []
-        publishCapsules()
+        if publishCapsules { self.publishCapsules() }
     }
 
     /// "@Notion" (and "@NotionWork" for each named account) shows as the connector's capsule.
     private func publishCapsules() {
-        ConnectorCapsules.set(connected.map { connector in
+        ConnectorCapsules.set(mentionable.map { connector in
             var names = ["@" + connector.handle]
             for account in accounts(of: connector) {
                 let handle = "@" + title(account).replacingOccurrences(of: " ", with: "")
@@ -148,6 +163,16 @@ final class MCPConnectors {
 
     /// Connectors with at least one account, in the order of `all`.
     var connected: [MCPConnector] { all.filter { c in accounts.contains { $0.connector == c.id } } }
+
+    /// Connectors configured to sign in on first use that do not have an account yet.
+    var deferredSignIn: [MCPConnector] {
+        all.filter { $0.signInWhenNeeded == true && accounts(of: $0).isEmpty }
+    }
+
+    /// Connectors a chat message can mention with @: connected ones and deferred-sign-in ones.
+    var mentionable: [MCPConnector] {
+        all.filter { c in accounts.contains { $0.connector == c.id } || c.signInWhenNeeded == true }
+    }
 
     /// The account's name: the one the owner gave it, else who signed in, else "Notion" for the
     /// first and "Notion Account 2" for the next.
@@ -190,7 +215,11 @@ final class MCPConnectors {
 
     @discardableResult
     func addCustom(_ connector: MCPConnector) -> MCPConnector {
-        custom.append(connector)
+        if let index = custom.firstIndex(where: { $0.id == connector.id }) {
+            custom[index] = connector
+        } else {
+            custom.append(connector)
+        }
         save()
         return connector
     }
@@ -204,11 +233,13 @@ final class MCPConnectors {
     func remove(_ connector: MCPConnector) {
         for account in accounts(of: connector) { remove(account) }
         custom.removeAll { $0.id == connector.id }
+        signInProblems[connector.id] = nil
         save()
     }
 
     func add(_ account: MCPConnectorAccount) {
         accounts.append(account)
+        signInProblems[account.connector] = nil
         save()
     }
 
@@ -219,6 +250,7 @@ final class MCPConnectors {
     }
 
     func remove(_ account: MCPConnectorAccount) {
+        removedAccountIDs.insert(account.id)
         accounts.removeAll { $0.id == account.id }
         tools[account.id] = nil
         problems[account.id] = nil
@@ -227,17 +259,27 @@ final class MCPConnectors {
         save()
     }
 
+    func wasRemoved(_ accountID: UUID) -> Bool { removedAccountIDs.contains(accountID) }
+
     func reached(_ account: UUID, tools list: [McpTool]) {
+        guard accounts.contains(where: { $0.id == account }) else { return }
         tools[account] = list
         problems[account] = nil
     }
 
-    func failed(_ account: UUID, _ words: String) { problems[account] = words }
+    func failed(_ account: UUID, _ words: String) {
+        guard accounts.contains(where: { $0.id == account }) else { return }
+        problems[account] = words
+    }
+
+    func signInFailed(_ connectorID: String, _ words: String) { signInProblems[connectorID] = words }
+
+    func clearSignInProblem(_ connectorID: String) { signInProblems[connectorID] = nil }
 
     private func save() {
         defaults.set(try? JSONEncoder().encode(custom), forKey: Self.customKey)
         defaults.set(try? JSONEncoder().encode(accounts), forKey: Self.accountsKey)
-        publishCapsules()
+        if publishesCapsules { publishCapsules() }
         NotificationCenter.default.post(name: Self.changed, object: nil)
     }
 }

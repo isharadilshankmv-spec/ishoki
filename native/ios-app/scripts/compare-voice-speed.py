@@ -618,6 +618,7 @@ def parse_poki_log(
         errors.append("one or more voice tools failed")
     if screen_delivery_failures:
         errors.append("; ".join(screen_delivery_failures))
+    observed_errors = list(errors)
     if not timed_out and milestones["spoken_ms"] is None and not errors:
         errors.append("no completed voice turn observed in app log")
 
@@ -638,6 +639,7 @@ def parse_poki_log(
         "status": status,
         "timeout": timed_out,
         "error": "; ".join(errors),
+        "observed_errors": observed_errors,
         "target_confirmed": target_confirmed,
         "verified_success": verified_success,
         "premature_truncation": premature_truncation,
@@ -717,8 +719,11 @@ def record_from_bridge_report(
     reply = str(report.get("reply") or "")
     ok_flag = bool(report.get("ok"))
     raw_error = str(report.get("error") or "").strip()
+    if log_parsed:
+        raw_error = "; ".join(dict.fromkeys(filter(None, [raw_error, *log_parsed.get("observed_errors", [])])))
     timed_out = (
         bool(report.get("timeout"))
+        or bool(log_parsed and log_parsed.get("timeout"))
         or "timeout" in raw_error.lower()
         or (not ok_flag and not raw_error and milestones["spoken_ms"] is None)
     )
@@ -815,24 +820,41 @@ def record_from_bridge_report(
     }
 
 
+def _latency_ms(value: Any, metric: str) -> float | None:
+    if value is None:
+        return None
+    message = f"{metric} must be a finite non-negative number"
+    if isinstance(value, bool):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(message)
+    return number
+
+
 def extract_metric_value(record: dict[str, Any], metric: str) -> float | None:
     milestones = record.get("milestones_ms") or {}
     derived = record.get("derived_ms") or {}
     host_ms = record.get("host_ms") or {}
     if metric in milestones:
         val = milestones[metric]
-        return float(val) if val is not None else None
+        return _latency_ms(val, metric)
     if metric in derived:
         val = derived[metric]
-        return float(val) if val is not None else None
+        return _latency_ms(val, metric)
     if metric in host_ms:
         val = host_ms[metric]
-        return float(val) if val is not None else None
+        return _latency_ms(val, metric)
     if metric == "action_to_confirmed_ms":
         first = milestones.get("first_effective_action_ms")
         confirmed = milestones.get("target_confirmed_ms")
         if first is not None and confirmed is not None:
-            return float(max(0, confirmed - first))
+            first_ms = _latency_ms(first, "first_effective_action_ms")
+            confirmed_ms = _latency_ms(confirmed, "target_confirmed_ms")
+            return max(0.0, confirmed_ms - first_ms)
     return None
 
 
@@ -1131,18 +1153,21 @@ def judge_host_comparison(
             f"missing_primary_latency: {primary_metric} has baseline n={b_lat.count}, candidate n={c_lat.count} on verified runs"
         )
     else:
-        b_ver_by_sample = _rounds_by_sample([r for r in baseline if _is_verified_record(r)])
-        c_ver_by_sample = _rounds_by_sample([r for r in candidate if _is_verified_record(r)])
-        has_sufficient_verified_sample = any(
-            len(b_ver_by_sample.get(sid, set())) >= min_rounds
-            and len(c_ver_by_sample.get(sid, set())) >= min_rounds
+        b_ver_by_sample = _rounds_by_sample([
+            r for r in baseline if _is_verified_record(r) and extract_metric_value(r, primary_metric) is not None
+        ])
+        c_ver_by_sample = _rounds_by_sample([
+            r for r in candidate if _is_verified_record(r) and extract_metric_value(r, primary_metric) is not None
+        ])
+        has_sufficient_verified_pairs = all(
+            len(b_ver_by_sample.get(sid, set()) & c_ver_by_sample.get(sid, set())) >= min_rounds
             for sid in b_counts
         )
-        if b_lat.count < min_rounds or c_lat.count < min_rounds or not has_sufficient_verified_sample:
+        if b_lat.count < min_rounds or c_lat.count < min_rounds or not has_sufficient_verified_pairs:
             inconclusive = True
             reasons.append(
                 f"insufficient_verified_runs: verified primary count baseline={b_lat.count}, "
-                f"candidate={c_lat.count} (need at least {min_rounds} verified runs per sample)"
+                f"candidate={c_lat.count} (need at least {min_rounds} paired verified measurements per sample)"
             )
 
         delta_p50_ms = c_lat.p50 - b_lat.p50

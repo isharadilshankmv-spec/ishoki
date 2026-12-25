@@ -124,7 +124,7 @@ final class OpenAIClient: ModelClient {
             throw ModelFailure(errorDescription: words)
         }
         if json["status"] as? String == "failed" {
-            let text = ((json["error"] as? [String: Any])?["message"] as? String) ?? ""
+            let text = apiErrorText(json, data, key: key)
             throw ModelFailure(errorDescription: AppLocalization.text(LocalizedStringResource("OpenAI answered \(status), \(text)")))
         }
         let output = json["output"] as? [[String: Any]] ?? []

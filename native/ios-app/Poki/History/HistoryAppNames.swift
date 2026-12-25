@@ -85,7 +85,13 @@ enum HistoryAppNames {
                 continue
             }
             // "1Password: Password Manager" and "Notion - Notes, Docs" are the name and a slogan.
-            var name = String(match.1).replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\/", with: "/")
+            // Decode the string literal alone: descriptions elsewhere in the response may
+            // contain raw control characters, but the name must still obey JSON escaping.
+            let literal = "\"" + String(match.1) + "\""
+            guard var name = try? JSONDecoder().decode(String.self, from: Data(literal.utf8)) else {
+                allAnswered = false
+                continue
+            }
             for cut in [": ", "：", " - ", " – ", " — ", " | "] {
                 if let range = name.range(of: cut) { name = String(name[..<range.lowerBound]) }
             }

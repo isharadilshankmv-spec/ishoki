@@ -602,13 +602,13 @@ final class OpeningVoiceAudio: NSObject, RTCAudioDevice, OpeningAudioController,
         }
         let muted = isInputMuted()
         let immediateOrStream: LiveInputWait.Backing = lock.withLock {
+            if case .stopped = state { return .immediate(.stopped) }
             if !recoveryPolicy.enabled { return .immediate(.skippedDisabled) }
             if muted {
                 recoveryPolicy.setInputMuted(true)
                 return .immediate(.skippedMuted)
             }
             if observedLiveInput || recoveryPolicy.hasObservedNonZeroInput { return .immediate(.live) }
-            if case .stopped = state { return .immediate(.stopped) }
             let waiterID = UUID()
             let (stream, continuation) = AsyncStream<LiveInputWaitResult>.makeStream()
             liveInputWaiters[waiterID] = continuation
@@ -1035,6 +1035,7 @@ final class OpeningVoiceAudio: NSObject, RTCAudioDevice, OpeningAudioController,
         let nonZeroEnd = lastNonZeroOffset(in: sourceFrames)
         let liveWaiters: [AsyncStream<LiveInputWaitResult>.Continuation] = sendLock.withLock {
             let (delivery, waiters): (Delivery, [AsyncStream<LiveInputWaitResult>.Continuation]) = lock.withLock {
+                if case .stopped = state { return (.none, []) }
                 var waking: [AsyncStream<LiveInputWaitResult>.Continuation] = []
                 if nonZeroEnd != nil {
                     observedLiveInput = true

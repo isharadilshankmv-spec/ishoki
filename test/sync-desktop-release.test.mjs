@@ -37,8 +37,8 @@ const save = event => {
 if (group === 'api' && cmd.includes('/actions/workflows/')) {
   const url = new URL(cmd, 'https://api.github.com/');
   const name = url.pathname.split('/').at(-2);
-  const run = state.runs.find(r => r.path.endsWith('/' + name));
-  print({ workflow_runs: run && run.head_sha === url.searchParams.get('head_sha') ? [run] : [] });
+  const runs = state.runs.filter(r => r.path.endsWith('/' + name) && r.head_sha === url.searchParams.get('head_sha'));
+  print({ workflow_runs: runs });
 } else if (group === 'run' && cmd === 'download') {
   const artifact = state.artifacts[ref];
   if (!artifact || args[args.indexOf('--name') + 1] !== artifact.name) fail('wrong artifact');
@@ -228,6 +228,15 @@ test('rejects invalid tags, mismatched builds, incomplete artifacts and untruste
   reject({}, /downgrade/);
 });
 
+test('an unsuccessful duplicate run does not hide a successful tagged build', t => {
+  const { state, run } = fixture(t);
+  state.runs.unshift({ ...state.runs[0], id: 90, conclusion: 'failure' });
+  const result = run({ dry: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readdirSync(result.output).sort(), [mac, windows, sums]);
+  assert.deepEqual(state.writes, []);
+});
+
 test('waits for the other build and skips absent channels on completion', t => {
   const { state, sha, run } = fixture(t);
   state.runs[0].status = 'in_progress';
@@ -289,3 +298,12 @@ for (const [scenario, fault, message] of [
     assert.equal(retry.result, 'tag=' + tag + '\n');
   });
 }
+
+test('a bad second artifact leaves the output empty for retry', t => {
+  const { state, run } = fixture(t);
+  state.artifacts[12].files = { [windows]: '' };
+  const result = run({ dry: true });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Empty asset/);
+  assert.deepEqual(readdirSync(result.output), []);
+});

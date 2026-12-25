@@ -57,7 +57,12 @@ final class AppIconStore {
     /// While true (before the first frame is displayed), `icon(_:dark:)` returns bundled/cached icons
     /// immediately and queues installed-icon checks to run in one batch right after the first frame.
     @ObservationIgnored var deferSystemLookups = false
-    @ObservationIgnored private var pendingSystemLookups: Set<String> = []
+    private struct DeferredLookup: Hashable {
+        let app: String
+        let dark: Bool
+    }
+
+    @ObservationIgnored private var pendingSystemLookups: Set<DeferredLookup> = []
 
     func flushDeferredSystemLookups() {
         deferSystemLookups = false
@@ -66,10 +71,8 @@ final class AppIconStore {
         pendingSystemLookups.removeAll()
         var upgraded = false
         for entry in queued {
-            let parts = entry.split(separator: "|", maxSplits: 1)
-            guard parts.count == 2 else { continue }
-            let app = String(parts[0])
-            let dark = parts[1] == "1"
+            let app = entry.app
+            let dark = entry.dark
             guard let key = Self.key(app) else { continue }
             let look = key + (dark ? "|dark" : "|light")
             if memory[look] != nil { continue }
@@ -99,7 +102,7 @@ final class AppIconStore {
         let id = Self.bundleID(app)
         if deferSystemLookup || deferSystemLookups {
             if id != nil {
-                pendingSystemLookups.insert("\(app)|\(dark ? "1" : "0")")
+                pendingSystemLookups.insert(DeferredLookup(app: app, dark: dark))
             }
             if let fast = Self.bundled(id) ?? id.flatMap(DiskCache.read) {
                 return fast

@@ -276,7 +276,12 @@ enum HomeShortcuts {
 /// routines, the forgotten ones or the edited ones change.
 @MainActor @Observable
 final class HomeShortcutStore {
-    static let shared = HomeShortcutStore()
+    static let shared: HomeShortcutStore = {
+        #if DEBUG
+        if SensesHomeUITestFixture.active { return HomeShortcutStore(defaults: SensesHomeUITestFixture.defaults) }
+        #endif
+        return HomeShortcutStore()
+    }()
     private(set) var shortcuts: [HomeShortcut] = []
     private struct Inputs: Equatable, Sendable {
         var language: String
@@ -289,11 +294,11 @@ final class HomeShortcutStore {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     /// Pills from Senses (SensesSuggestions), already checked there.
     @ObservationIgnored private var suggested: [HomeShortcut] = []
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private let defaults: UserDefaults
     private static let forgottenKey = "home.shortcuts.forgotten"
     private static let editedKey = "home.shortcuts.edited"
 
-    init() { rank(now: Date()) }
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults; rank(now: Date()) }
 
     var forgotten: Set<String> { Set(defaults.stringArray(forKey: Self.forgottenKey) ?? []) }
 

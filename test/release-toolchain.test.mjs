@@ -402,6 +402,21 @@ test('verify-ipa and verify-app enforce approved stable toolchain metadata acros
     assert.match(res.stderr, /MinimumOSVersion.*27\.3.*18\.0/i);
   });
 
+  await t.test('rejects extensions with a different release version or build without explicit expectations', () => {
+    const cases = [
+      ['verify-app', makeAppBundle(join(dir, 'mismatched-version'), {
+        widgetOverrides: { CFBundleShortVersionString: '0.5.3' },
+      }), /version.*0\.5\.3.*0\.5\.4/],
+      ['verify-ipa', join(dir, 'mismatched-build.ipa'), /build.*3042.*3043/],
+    ];
+    makeIpaBundle(cases[1][1], { widgetOverrides: { CFBundleVersion: '3042' } });
+    for (const [command, artifact, diagnostic] of cases) {
+      const result = spawnSync('python3', [script, command, artifact, '--manifest', manifest], { encoding: 'utf8' });
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, diagnostic);
+    }
+  });
+
   await t.test('verify-app rejects beta-SDK .app bundles and accepts approved stable .app bundles on any platform', () => {
     const betaOverrides = { DTXcode: '2730', DTXcodeBuild: '27C5020n', DTSDKName: 'iphoneos27.3', DTSDKBuild: '24C5037e', DTPlatformVersion: '27.3', DTPlatformBuild: '24C5037e' };
     const betaApp = makeAppBundle(join(dir, 'verify-app-beta'), { appOverrides: betaOverrides, widgetOverrides: betaOverrides });

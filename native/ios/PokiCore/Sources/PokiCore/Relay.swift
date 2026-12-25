@@ -103,7 +103,7 @@ final class RelayClient: @unchecked Sendable {
     var silentLimit = 60.0
     var maxBackoff = 30.0
 
-    private let state = LockedBox<(running: Bool, socket: WebSocketConnection?, lastHeard: Double, describe: String, maxBody: Int, requestTimeout: Double?, inflight: [String: Task<Void, Never>])>((false, nil, 0, "not started", 4 << 20, nil, [:]))
+    private let state = LockedBox<(running: Bool, socket: WebSocketConnection?, lastHeard: Double, describe: String, maxBody: Int, requestTimeout: Double?, inflight: [String: (token: UUID, task: Task<Void, Never>)])>((false, nil, 0, "not started", 4 << 20, nil, [:]))
     private var loop: Task<Void, Never>?
 
     init(baseURL: URL, host: CoreHost, factory: WebSocketFactory, handler: @escaping @Sendable (RelayRequest) async -> RelayResponse, emit: @escaping @Sendable (RelayState) -> Void) {
@@ -150,7 +150,7 @@ final class RelayClient: @unchecked Sendable {
     func stop() {
         let (socket, inflight) = state.update { s -> (WebSocketConnection?, [Task<Void, Never>]) in
             s.running = false
-            let r = (s.socket, Array(s.inflight.values))
+            let r = (s.socket, s.inflight.values.map(\.task))
             s.socket = nil
             s.inflight = [:]
             return r
@@ -233,15 +233,25 @@ final class RelayClient: @unchecked Sendable {
                 headers[PokiCore.connectorHeader] = frame["s"]?.string
                 let answerBy = state.value.requestTimeout.map { now() + $0 }
                 let request = RelayRequest(id: id, method: frame["method"]?.string ?? "POST", headers: headers, body: frame["body"]?.string ?? "", answerBy: answerBy)
-                let task = Task { [weak self] in
-                    guard let self else { return }
-                    let response = await self.handler(request)
-                    let stillWanted = self.state.update { $0.inflight.removeValue(forKey: id) != nil }
-                    guard !Task.isCancelled else { return }
-                    guard stillWanted else { self.undelivered?(request, response); return }
-                    try? await socket.send(self.frame(for: response).serialized())
+                let token = UUID()
+                let replaced = state.update { state in
+                    // Completion takes this lock too: an immediate answer cannot outrun registration,
+                    // and a response from an old connection cannot remove a reused request ID.
+                    let task = Task { [weak self] in
+                        guard let self else { return }
+                        let response = await self.handler(request)
+                        let stillWanted = self.state.update { state in
+                            guard state.inflight[id]?.token == token else { return false }
+                            state.inflight.removeValue(forKey: id)
+                            return true
+                        }
+                        guard !Task.isCancelled else { return }
+                        guard stillWanted else { self.undelivered?(request, response); return }
+                        try? await socket.send(self.frame(for: response).serialized())
+                    }
+                    return state.inflight.updateValue((token, task), forKey: id)?.task
                 }
-                state.update { $0.inflight[id] = task }
+                replaced?.cancel()
             case "consent":
                 // A sign-in from a client outside the relay's known list waits for the owner's OK.
                 guard let id = frame["id"]?.string else { continue }
@@ -252,7 +262,7 @@ final class RelayClient: @unchecked Sendable {
                     try? await socket.send((["t": "consent_res", "id": .string(id), "ok": .bool(ok)] as JSON).serialized())
                 }
             case "cancel":
-                if let id = frame["id"]?.string { state.update { $0.inflight.removeValue(forKey: id) }?.cancel() }
+                if let id = frame["id"]?.string { state.update { $0.inflight.removeValue(forKey: id) }?.task.cancel() }
             case "ready":
                 state.update {
                     $0.maxBody = frame["max_body"]?.int ?? $0.maxBody

@@ -4,6 +4,23 @@ import XCTest
 
 @MainActor
 final class MemoryPageEditTests: XCTestCase {
+    func testUnlockedNoteEditCanBeUndoneAndNewerEditsRemainProtected() throws {
+        let store = RoutineStore(url: nil)
+        let note = try XCTUnwrap(store.remember("Original", by: "Poki"))
+        let library = MemoryLibrary(store: store)
+        library.edit(note.id, text: "First edit", app: "com.example.app", locked: false)
+        let first = try XCTUnwrap(store.changes.first)
+        XCTAssertFalse(store.note(note.id)?.isLocked ?? true)
+        XCTAssertTrue(store.undo(first.id))
+        XCTAssertEqual(store.note(note.id)?.text, "Original")
+        library.reload()
+        library.edit(note.id, text: "Second edit", app: nil, locked: false)
+        let second = try XCTUnwrap(store.changes.first)
+        library.edit(note.id, text: "Latest edit", app: nil, locked: false)
+        XCTAssertFalse(store.undo(second.id))
+        XCTAssertEqual(store.note(note.id)?.text, "Latest edit")
+    }
+
     func testLibraryRejectsStaleEditorDraftAndReloadsLatestPage() {
         let store = RoutineStore(url: nil)
         store.writePage(app: nil, text: "Original", by: "Poki")

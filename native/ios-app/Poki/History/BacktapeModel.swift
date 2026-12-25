@@ -69,12 +69,12 @@ final class BacktapeModel {
     var choice: Choice {
         didSet {
             guard choice != oldValue else { return }
-            UserDefaults.standard.set(choice.id, forKey: "history.summaryModel")
+            defaults.set(choice.id, forKey: "history.summaryModel")
             dropJob()
             // Answers asked of the model before are no longer wanted: they are dropped, not returned.
             epoch += 1
             release()
-            try? FileManager.default.removeItem(at: Self.base)
+            try? FileManager.default.removeItem(at: directory)
             state = .missing
             stopped = nil
             kept = 0
@@ -107,6 +107,12 @@ final class BacktapeModel {
     /// Bytes of the picked model already on the phone as whole files: a download that was stopped
     /// goes on after them.
     private(set) var kept: Int64 = 0
+    private let defaults: UserDefaults
+    private let directory: URL
+    private let downloadSupported: @MainActor () -> Bool
+    private let downloadFiles: (@MainActor () async throws -> Void)?
+    private let downloadFinished: @MainActor () -> Void
+    @ObservationIgnored private var memoryWarningObserver: BacktapeMemoryWarningObserver?
     private var job: Task<Void, Never>?
     private var last: Task<String?, Never>?
     /// Counts every switch and removal of the model. An answer asked under an earlier count is stale
@@ -117,15 +123,21 @@ final class BacktapeModel {
     private var loaded: (revision: String, container: ModelContainer)?
     #endif
 
-    private init() {
-        let keptID = UserDefaults.standard.string(forKey: "history.summaryModel")
-        choice = Self.choices.first { $0.id == keptID } ?? Self.choices[0]
+    init(choice: Choice? = nil, defaults: UserDefaults = .standard, directory: URL? = nil,
+         downloadSupported: @escaping @MainActor () -> Bool = { BacktapeModel.supported },
+         downloadFiles: (@MainActor () async throws -> Void)? = nil,
+         downloadFinished: @escaping @MainActor () -> Void = { LocalModels.downloadFinished() }) {
+        self.defaults = defaults
+        self.directory = directory ?? Self.base
+        self.downloadSupported = downloadSupported
+        self.downloadFiles = downloadFiles
+        self.downloadFinished = downloadFinished
+        let keptID = defaults.string(forKey: "history.summaryModel")
+        self.choice = choice ?? Self.choices.first { $0.id == keptID } ?? Self.choices[0]
         if FileManager.default.fileExists(atPath: folder.appendingPathComponent(".complete").path) { state = .ready }
         // A download the app was closed in the middle of: its whole files are still there.
-        kept = state == .ready ? choice.bytes : wholeBytes()
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
-        ) { [weak self] _ in
+        kept = state == .ready ? self.choice.bytes : wholeBytes()
+        memoryWarningObserver = BacktapeMemoryWarningObserver { [weak self] in
             Task { @MainActor in self?.release() }
         }
     }
@@ -137,15 +149,15 @@ final class BacktapeModel {
             .appendingPathComponent("Poki/BacktapeModel", isDirectory: true)
     }
 
-    private var folder: URL { Self.base.appendingPathComponent(String(choice.revision.prefix(12)), isDirectory: true) }
+    private var folder: URL { directory.appendingPathComponent(String(choice.revision.prefix(12)), isDirectory: true) }
 
     // MARK: Download
 
     /// Starts the download, or goes on with one that stopped (Try Again and Resume Download are
     /// this same call: files that are whole are kept).
     func download() {
-        guard Self.supported, job == nil, state != .ready else { return }
-        let picked = choice
+        guard downloadSupported(), job == nil, state != .ready else { return }
+        let picked = choice, requested = epoch
         stopped = nil
         // No room for what is still to come: said at once, before anything is fetched.
         let needed = picked.bytes - wholeBytes() + 200_000_000
@@ -157,11 +169,13 @@ final class BacktapeModel {
         }
         state = .downloading(min(0.999, Double(wholeBytes()) / Double(max(1, picked.bytes))))
         job = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.epoch == requested else { return }
             var stop: Stop?
             var cancelled = false
             do {
-                try await self.fetch()
+                try Task.checkCancellation()
+                if let downloadFiles = self.downloadFiles { try await downloadFiles() }
+                else { try await self.fetch() }
             } catch {
                 cancelled = Task.isCancelled || error is CancellationError
                 stop = Self.stop(for: error)
@@ -169,13 +183,13 @@ final class BacktapeModel {
                     AppLog.shared.add("history", "summary model download failed: \(error.localizedDescription)")
                 }
             }
-            // Another model was picked meanwhile: that pick already reset everything.
-            guard self.choice == picked else { return }
+            // A removal or any switch invalidates the job, even when the same model is picked again.
+            guard self.epoch == requested, self.choice == picked else { return }
             self.job = nil
             self.kept = stop == nil ? picked.bytes : self.wholeBytes()
             if stop == nil {
                 self.state = .ready
-                LocalModels.downloadFinished()
+                self.downloadFinished()
             } else if cancelled {
                 // Stopped by the owner: not a failure, and the files so far wait for Resume Download.
                 self.state = .missing
@@ -228,7 +242,7 @@ final class BacktapeModel {
         // What is being written with the removed model is dropped, not returned.
         epoch += 1
         release()
-        try? FileManager.default.removeItem(at: Self.base)
+        try? FileManager.default.removeItem(at: directory)
         state = .missing
         stopped = nil
         kept = 0
@@ -236,12 +250,13 @@ final class BacktapeModel {
 
     /// Files that are already whole are kept, so a broken download goes on where it stopped.
     private func fetch() async throws {
+        try Task.checkCancellation()
         let manager = FileManager.default
-        let picked = choice, folder = self.folder, total = picked.bytes
+        let picked = choice, folder = self.folder, total = picked.bytes, requested = epoch
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        var kept = Self.base
+        var kept = directory
         try? kept.setResourceValues(values)
 
         var done: Int64 = 0
@@ -261,7 +276,7 @@ final class BacktapeModel {
                 let meter = Task { [weak self] in
                     while true {
                         do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                        guard !Task.isCancelled, let self, self.choice == picked,
+                        guard !Task.isCancelled, let self, self.epoch == requested, self.choice == picked,
                               case .downloading = self.state else { return }
                         let now = before + watch.received
                         self.state = .downloading(min(0.999, Double(now) / Double(total)))
@@ -269,16 +284,28 @@ final class BacktapeModel {
                 }
                 defer { meter.cancel() }
                 let (temporary, response) = try await URLSession.shared.download(from: url, delegate: watch)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                let got = (try? manager.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.int64Value
-                guard got == file.bytes else { throw URLError(.cannotParseResponse) }
-                try manager.moveItem(at: temporary, to: target)
+                try Self.installDownload(temporary, at: target, bytes: file.bytes,
+                                         status: (response as? HTTPURLResponse)?.statusCode,
+                                         current: epoch == requested && choice == picked)
             }
             done += file.bytes
-            guard choice == picked else { throw CancellationError() }
+            guard epoch == requested, choice == picked else { throw CancellationError() }
             state = .downloading(min(0.999, Double(done) / Double(total)))
         }
         manager.createFile(atPath: folder.appendingPathComponent(".complete").path, contents: Data())
+    }
+
+    /// Commits one completed transfer only while its model generation still owns it.
+    static func installDownload(_ temporary: URL, at target: URL, bytes: Int64, status: Int?, current: Bool) throws {
+        let manager = FileManager.default
+        // URLSession's completed payload belongs to this operation until it has been moved.
+        defer { try? manager.removeItem(at: temporary) }
+        try Task.checkCancellation()
+        guard current else { throw CancellationError() }
+        guard status == 200 else { throw URLError(.badServerResponse) }
+        let got = (try? manager.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.int64Value
+        guard got == bytes else { throw URLError(.cannotParseResponse) }
+        try manager.moveItem(at: temporary, to: target)
     }
 
     // MARK: Writing
@@ -354,6 +381,17 @@ final class BacktapeModel {
         return nil
         #endif
     }
+}
+
+/// Owns the memory-warning subscription for the model's lifetime.
+private final class BacktapeMemoryWarningObserver {
+    private let token: NSObjectProtocol
+    init(notify: @escaping @Sendable () -> Void) {
+        token = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { _ in notify() }
+    }
+    deinit { NotificationCenter.default.removeObserver(token) }
 }
 
 /// Counts the bytes of the download in flight. The session hands over the task as it starts, and

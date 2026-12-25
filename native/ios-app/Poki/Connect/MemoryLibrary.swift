@@ -155,13 +155,16 @@ final class MemoryLibrary {
     var message: String?
 
     @ObservationIgnored private let store: RoutineStore?
+    @ObservationIgnored private let sessionStore: SessionStore?
 
     var isSample: Bool { store == nil }
     /// When the owner last opened Recent Updates: Poki's changes after it light the dot.
     @ObservationIgnored private let seenKey = "memory.recentSeen"
 
-    init(store: RoutineStore? = UserDefaults.standard.bool(forKey: MemoryLibrary.sampleKey) ? nil : .shared) {
+    init(store: RoutineStore? = UserDefaults.standard.bool(forKey: MemoryLibrary.sampleKey) ? nil : .shared,
+         sessionStore: SessionStore? = nil) {
         self.store = store
+        self.sessionStore = sessionStore
         if store == nil { loadSample(); return }
         reload()
         // What Poki keeps or forgets in a conversation shows up here while the page is open.
@@ -263,13 +266,13 @@ final class MemoryLibrary {
         if let store {
             if changed {
                 switch before.kind {
-                case .memory: store.editNote(id, text: clean, app: .some(app))
+                case .memory: store.editNote(id, text: clean, app: .some(app), locked: locked)
                 case .skill: store.rename(before.text, to: clean, by: RoutineStore.owner)
                 case .habit: break
                 }
             }
             // The store locked what it changed; the switch has the last word.
-            let lockedNow = changed ? true : before.locked
+            let lockedNow = changed ? (before.kind == .memory ? locked : true) : before.locked
             // A skill is found by its name, which the rename may just have changed.
             if lockedNow != locked { store.setLocked(before.kind == .skill ? (changed ? clean : before.text) : id, locked) }
             reload()
@@ -357,12 +360,17 @@ final class MemoryLibrary {
         reload()
     }
 
-    func importFile(_ url: URL) {
+    func importFile(_ url: URL) async {
         guard let store else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            message = try store.importData(try Data(contentsOf: url), by: "import")
+            let data = try Data(contentsOf: url)
+            let sessions = sessionStore ?? SessionStore.shared
+            await sessions.waitUntilLoaded()
+            message = try store.importOwnerData(data) { extras in
+                try sessions.restoreBackupSessions(extras)
+            }
         } catch {
             message = AppLocalization.text(LocalizedStringResource("That file could not be imported: \(String(describing: error))"))
         }
@@ -386,14 +394,16 @@ final class MemoryLibrary {
     func reload() {
         guard let store else { return }
         let routines = store.routines
-        let staleNames = Set(routines.filter(\.stale).map { $0.name.lowercased() })
         var next: [MemoryItem] = store.notes.map(Self.item)
         next += routines.filter { !$0.stale }.map(Self.item)
         next += Self.habits()
         items = next
         changes = store.changes.compactMap { record in
-            if let name = record.routineName, staleNames.contains(name.lowercased()) { return nil }
-            guard record.routine?.stale != true else { return nil }
+            // An edit's snapshot is the old skill kept for undo. A repair may make it usable again.
+            let current = record.routineName.flatMap { name in
+                routines.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+            }
+            guard (current ?? record.routine)?.stale != true else { return nil }
             return Self.change(record, routines: routines)
         }
         let seen = UserDefaults.standard.object(forKey: seenKey) as? Date ?? .distantPast

@@ -98,6 +98,55 @@ final class LocalModelErrorDiagnosticTests: XCTestCase {
         XCTAssertFalse(addedAppLog.contains(syntheticPrompt))
     }
 
+    func testOverlappingResponsesEachRecordTheirOwnHTTPFailure() async throws {
+        let isolated = try IsolatedTestStorage(prefix: "poki-model-err-overlap")
+        defer { try? isolated.tearDown() }
+        let storage = isolated.storage
+        let (firstBody, first) = AsyncThrowingStream<Data, Error>.makeStream()
+        let (secondBody, second) = AsyncThrowingStream<Data, Error>.makeStream()
+        defer { first.finish(); second.finish() }
+        let stub = StubHTTPClient { request, _ in
+            if request.url?.lastPathComponent == "first" {
+                return ProviderHTTPResponse(statusCode: 503, headers: [:], body: firstBody)
+            }
+            return ProviderHTTPResponse(statusCode: 429, headers: [:], body: secondBody)
+        }
+        let client = LocalModelDiagnosticHTTPClient(
+            flow: "chat", provider: "fixture", model: "fixture", apiKey: nil,
+            storage: storage, underlying: stub
+        )
+        let responseA = try await client.send(URLRequest(url: URL(string: "https://example.invalid/first")!))
+        let responseB = try await client.send(URLRequest(url: URL(string: "https://example.invalid/second")!))
+
+        first.finish()
+        for try await _ in responseA.body {}
+        second.finish()
+        for try await _ in responseB.body {}
+
+        XCTAssertEqual(try readEntries(in: storage).compactMap(\.httpStatus), [503, 429])
+    }
+
+    func testCancelledRequestDoesNotWriteErrorDiagnostic() async throws {
+        let isolated = try IsolatedTestStorage(prefix: "poki-model-err-cancel")
+        defer { try? isolated.tearDown() }
+        let storage = isolated.storage
+        for error in [CancellationError() as any Error, URLError(.cancelled)] {
+            let client = LocalModelDiagnosticHTTPClient(
+                flow: "chat", provider: "fixture", model: "fixture", apiKey: nil, storage: storage,
+                underlying: StubHTTPClient { _, _ in throw error }
+            )
+            let request = URLRequest(url: URL(string: "https://example.invalid")!)
+            do {
+                _ = try await client.send(request)
+                XCTFail("Expected cancellation to reach the caller")
+            } catch let caught {
+                XCTAssertEqual((caught as NSError).domain, (error as NSError).domain)
+                XCTAssertEqual((caught as NSError).code, (error as NSError).code)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: LocalModelErrorDiagnosticLog.fileURL(in: storage).path))
+        }
+    }
+
     func testTransportTimeoutLogsDomainCodeAndConnectOrHeadersPhase() async throws {
         let isolated = try IsolatedTestStorage(prefix: "poki-model-err-diag")
         defer { try? isolated.tearDown() }

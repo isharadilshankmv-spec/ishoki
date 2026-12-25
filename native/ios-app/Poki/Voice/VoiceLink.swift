@@ -309,16 +309,28 @@ final class VoiceLink: NSObject, VoiceConnection, RTCPeerConnectionDelegate, RTC
             return (peer, statsGeneration)
         }
         guard let (activePeer, expectedGeneration) = activePeerAndGeneration else { return .quiet }
+        return await remoteSpeechSample(generation: expectedGeneration, timeout: Self.statsTimeout) { receive in
+            activePeer.statistics { receive(RemoteAudioStatsSample.from(report: $0)) }
+        }
+    }
+
+    func remoteSpeechSample(
+        generation: UInt64,
+        timeout: Duration,
+        collect: (@escaping (RemoteAudioStatsSample?) -> Void) -> Void
+    ) async -> RemoteSpeechSample {
         let requestID = UUID()
+        let deadline = ContinuousClock.now + timeout
         let timeoutTask = Task { [weak self] in
-            do { try await Task.sleep(for: Self.statsTimeout) } catch { return }
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             self?.resolvePendingStats(id: requestID, sample: .quiet)
         }
         defer { timeoutTask.cancel() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (done: CheckedContinuation<RemoteSpeechSample, Never>) in
                 let registered: Bool = lock.withLock {
-                    guard !closing, statsGeneration == expectedGeneration else { return false }
+                    guard !closing, statsGeneration == generation,
+                          !Task.isCancelled, ContinuousClock.now < deadline else { return false }
                     pendingStatsContinuations[requestID] = done
                     return true
                 }
@@ -326,16 +338,21 @@ final class VoiceLink: NSObject, VoiceConnection, RTCPeerConnectionDelegate, RTC
                     done.resume(returning: .quiet)
                     return
                 }
-                activePeer.statistics { [weak self, expectedGeneration] report in
+                collect { [weak self] sample in
                     guard let self else { return }
-                    let result: RemoteSpeechSample = self.lock.withLock {
-                        guard !self.closing, self.statsGeneration == expectedGeneration else {
-                            return .quiet
+                    let completion: (CheckedContinuation<RemoteSpeechSample, Never>, RemoteSpeechSample)? = self.lock.withLock {
+                        guard !self.closing, self.statsGeneration == generation,
+                              let pending = self.pendingStatsContinuations.removeValue(forKey: requestID) else {
+                            return nil
                         }
-                        let statsSample = RemoteAudioStatsSample.from(report: report)
-                        return self.remoteAudioTracker.evaluate(statsSample, at: ProcessInfo.processInfo.systemUptime)
+                        let result: RemoteSpeechSample = ContinuousClock.now < deadline
+                            ? self.remoteAudioTracker.evaluate(sample, at: ProcessInfo.processInfo.systemUptime)
+                            : .quiet
+                        return (pending, result)
                     }
-                    self.resolvePendingStats(id: requestID, sample: result)
+                    if let (pending, result) = completion {
+                        pending.resume(returning: result)
+                    }
                 }
             }
         } onCancel: { [weak self] in

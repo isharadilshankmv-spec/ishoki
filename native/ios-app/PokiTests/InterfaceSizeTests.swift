@@ -307,7 +307,7 @@ final class MemoryImportFeedbackTests: XCTestCase {
         for searching in [false, true] {
             let library = MemoryLibrary(store: RoutineStore(url: nil))
             if searching { library.add("Synthetic preference", app: nil) }
-            library.importFile(file)
+            await library.importFile(file)
             XCTAssertNotNil(library.message)
             for style in [UIUserInterfaceStyle.light, .dark] {
                 window.overrideUserInterfaceStyle = style

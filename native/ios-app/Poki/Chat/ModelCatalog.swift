@@ -145,9 +145,10 @@ enum ModelCatalog {
         }
         try Task.checkCancellation()
         // A list requested with a previous API key must not replace the current account's list.
-        guard provider == .chatgpt || self.request(provider, storage: storage) == request else {
-            throw CancellationError()
-        }
+        let currentRequest = provider == .chatgpt
+            ? CodexAccount.readAccessToken(storage: storage).flatMap(codexModelsRequest)
+            : self.request(provider, storage: storage)
+        guard currentRequest == request else { throw CancellationError() }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if provider == .chatgpt, status == 401 || status == 403 { throw DiscoveryError.signIn }
         guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }

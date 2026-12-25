@@ -322,27 +322,9 @@ enum AppPickerCatalog {
         dynamicApps: [DynamicApps.Entry] = DynamicApps.uniquelyNamedUserApps,
         limit: Int = 20
     ) -> AppMentionState? {
-        guard mentionReady, !adding else { return nil }
-        let trailing = String(input.reversed().prefix { !$0.isWhitespace }.reversed())
-        guard !trailing.isEmpty else { return nil }
-
-        let trigger: (length: Int, query: String, explicit: Bool)? = {
-            if let atIndex = trailing.lastIndex(of: "@") {
-                if atIndex > trailing.startIndex {
-                    let before = trailing[trailing.index(before: atIndex)]
-                    // Avoid triggering inside email addresses such as `user@me`.
-                    if before.isASCII && (before.isLetter || before.isNumber) {
-                        return nil
-                    }
-                }
-                let slice = trailing[atIndex...]
-                return (slice.count, String(slice.dropFirst()), true)
-            }
-            guard trailing.count >= 3 else { return nil }
-            return (trailing.count, trailing, false)
-        }()
-
-        guard let trigger else { return nil }
+        guard mentionReady, !adding, !input.isEmpty else { return nil }
+        guard let parsed = MentionLexicon.trigger(in: input, caret: input.endIndex) else { return nil }
+        let trigger = (length: input[parsed.range].count, query: parsed.text, explicit: parsed.explicit)
         let lower = trigger.query.lowercased()
         let entries = allEntries(language: language, dynamicApps: dynamicApps)
         // Imported or older preferences can contain the same app more than once.

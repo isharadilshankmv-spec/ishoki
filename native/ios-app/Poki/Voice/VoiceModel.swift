@@ -607,7 +607,7 @@ final class VoiceModel {
     private var sessionEntryRoute: VoiceEntryRoute?
     private var sessionVoiceHost: VoiceHost?
     private var sessionTurn = 0
-    private var callActions: [String: (index: Int, host: VoiceActionHost, observationSource: VoiceObservationSource)] = [:]
+    private var callActions: [String: (index: Int, host: VoiceActionHost, observationSource: VoiceObservationSource, turn: Int)] = [:]
 
     private var link: VoiceConnection?
     private var startupMode: VoiceStartupMode?
@@ -1865,6 +1865,7 @@ final class VoiceModel {
         } catch {
             // Ended while connecting: stop() already put everything back.
             guard number == session, liveCloseTimeout == nil else { return nil }
+            if !Task.isCancelled, openingDictation != nil { return number }
             if Task.isCancelled || error is CancellationError {
                 if let grant, backgroundRecordingGrant?.grant.token == grant.token {
                     backgroundRecordingGrant = nil
@@ -3202,7 +3203,8 @@ final class VoiceModel {
         switch method {
         case "thread/realtime/closed", "thread/realtime/error":
             let needsSignIn = CodexVoice.failure(in: params, fallback: .ended) == .signIn
-            closed("the ChatGPT voice session ended", session: number, confirmed: method == "thread/realtime/closed")
+            closed("the ChatGPT voice session ended", session: number, confirmed: method == "thread/realtime/closed",
+                   allowOpeningDictation: !needsSignIn)
             if needsSignIn {
                 needsChatGPTSignIn = true
                 setLost(CodexVoice.Failure.signIn.localizedDescription, session: number)
@@ -3971,7 +3973,7 @@ final class VoiceModel {
         clock.actionCount += 1
         let actionIndex = clock.actionCount
         clock.callNames.append(call.name)
-        callActions[call.id] = (actionIndex, actionHost, .none)
+        callActions[call.id] = (actionIndex, actionHost, .none, clock.turn)
         var fields = actionFields(index: actionIndex, call: call, host: actionHost)
         if let sinceSaid = clock.moments[.said].map({ VoiceTurnTiming.elapsedMS(from: $0, to: moment) }) {
             fields.append(("since_said_ms", "\(sinceSaid)"))
@@ -3981,6 +3983,7 @@ final class VoiceModel {
     }
 
     private func recordActionEnd(call: VoiceCall, state: VoiceCall.State, timing: VoiceCallTiming) {
+        guard call.session == session, callActions[call.id]?.turn == clock.turn else { return }
         ensureTurnContext()
         clock.record(.toolDone, at: timing.endMoment)
         clock.recordActionHost(timing.actionHost)
@@ -3996,7 +3999,7 @@ final class VoiceModel {
         if timing.observationSource != .none {
             clock.observationSource = timing.observationSource
         }
-        callActions[call.id] = (timing.actionIndex, timing.actionHost, timing.observationSource)
+        callActions[call.id]?.observationSource = timing.observationSource
         if timing.effective {
             if clock.firstEffectiveAction == nil {
                 clock.record(.firstEffectiveAction, at: timing.dispatchMoment)
@@ -4040,6 +4043,7 @@ final class VoiceModel {
     }
 
     private func recordResultDelivered(call: VoiceCall, at moment: TurnMoment) {
+        guard call.session == session, callActions[call.id]?.turn == clock.turn else { return }
         ensureTurnContext()
         clock.record(.delivered, at: moment)
         let info = callActions[call.id]
@@ -5447,7 +5451,7 @@ final class VoiceModel {
         calls[index].finished = endMoment.date
         if let timing {
             recordActionEnd(call: calls[index], state: state, timing: timing)
-        } else {
+        } else if calls[index].session == session, callActions[id]?.turn == clock.turn {
             clock.record(.toolDone, at: endMoment)
         }
         let summary = Self.summarizeToolOutput(tool: calls[index].name, rawOutput: rawToolOutput ?? output,

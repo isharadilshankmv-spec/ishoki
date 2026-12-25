@@ -365,6 +365,7 @@ final class MarqueeScrollView: UIScrollView, UIScrollViewDelegate {
             clock.setActive(self, active: false)
             return
         }
+        scheduleResumeTimer()
         wake()
     }
 
@@ -387,12 +388,18 @@ final class MarqueeScrollView: UIScrollView, UIScrollViewDelegate {
 
     private func scheduleResumeAfterRest() {
         held = false
-        let now = CACurrentMediaTime()
-        resumeAt = now + Self.rest
-        resumeTimer?.cancel()
+        resumeAt = CACurrentMediaTime() + Self.rest
         clock.setActive(self, active: false)
+        scheduleResumeTimer()
+    }
+
+    private func scheduleResumeTimer() {
+        resumeTimer?.cancel()
+        resumeTimer = nil
+        let remaining = resumeAt - CACurrentMediaTime()
+        guard window != nil, remaining > 0 else { return }
         resumeTimer = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(Self.rest))
+            try? await Task.sleep(for: .seconds(remaining))
             guard !Task.isCancelled, let self else { return }
             self.resumeTimer = nil
             FramePacingProbe.shared.markPhase("marquee_resume")

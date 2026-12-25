@@ -130,10 +130,20 @@ final class ActionLog {
     nonisolated private static func appendOnDisk(_ entry: Entry, to file: URL) {
         guard var line = try? JSONEncoder().encode(entry) else { return }
         line.append(0x0A)
-        if let handle = try? FileHandle(forWritingTo: file) {
+        if let handle = try? FileHandle(forUpdating: file) {
             defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: line)
+            do {
+                let end = try handle.seekToEnd()
+                if end > 0 {
+                    try handle.seek(toOffset: end - 1)
+                    let last = try handle.read(upToCount: 1)
+                    _ = try handle.seekToEnd()
+                    // A previous write may have stopped before its newline. Keep the next
+                    // entry on its own line, whether that tail is complete JSON or damaged.
+                    if last != Data([0x0A]) { try handle.write(contentsOf: Data([0x0A])) }
+                }
+                try handle.write(contentsOf: line)
+            } catch { return }
         } else {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? line.write(to: file, options: .atomic)
@@ -197,9 +207,10 @@ enum ObservingDigest {
             case "shared", "notShared": 600
             default: nil
             }
-            if let window, let i = out.lastIndex(where: { $0.text == record.kind }),
-               record.at.timeIntervalSince(out[i].at) < window,
-               record.kind != "leftOut" || out[i].app == record.detail {
+            if let window, let i = out.lastIndex(where: {
+                   $0.text == record.kind && (record.kind != "leftOut" || $0.app == record.detail)
+               }),
+               record.at.timeIntervalSince(out[i].at) < window {
                 counts[i] += 1
                 out[i].at = record.at
                 continue

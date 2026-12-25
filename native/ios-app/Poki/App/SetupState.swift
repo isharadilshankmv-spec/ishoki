@@ -87,9 +87,14 @@ enum SetupVault {
 
     /// A pairing file put in the container from outside (Poki Setup on a computer writes it there
     /// over house_arrest) is mirrored too, so it survives a reinstall like one Poki took itself.
-    static func mirrorPairingFromContainer(storage: PokiStorage = .live) {
-        guard let data = try? Data(contentsOf: storage.pairingFileURL), !data.isEmpty else { return }
-        if (try? Keychain.read(pairingAccount, storage: storage)) != data { storePairing(data, storage: storage) }
+    @discardableResult
+    static func mirrorPairingFromContainer(storage: PokiStorage = .live) -> Bool {
+        guard let data = try? Data(contentsOf: storage.pairingFileURL), !data.isEmpty else { return false }
+        if (try? Keychain.read(pairingAccount, storage: storage)) != data {
+            do { try Keychain.write(data, account: pairingAccount, storage: storage) }
+            catch { return false }
+        }
+        return true
     }
 
     /// Off-main mirroring that skips Keychain I/O when the pairing file's metadata is unchanged.
@@ -101,8 +106,9 @@ enum SetupVault {
             let stamp = MirrorStamp(service: storage.keychainService, path: file.path, size: size,
                                     modified: attrs[.modificationDate] as? Date)
             if lastMirrored.withLock({ $0 == stamp }) { return }
-            mirrorPairingFromContainer(storage: storage)
-            lastMirrored.withLock { $0 = stamp }
+            if mirrorPairingFromContainer(storage: storage) {
+                lastMirrored.withLock { $0 = stamp }
+            }
         }
     }
 

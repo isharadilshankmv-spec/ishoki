@@ -546,6 +546,33 @@ final class OpeningVoiceAudioTests: XCTestCase {
     }
 
     @MainActor
+    func testStoppedOpeningAudioCannotBecomeLiveFromEarlierOrLateSamples() async throws {
+        for hadLiveInput in [false, true] {
+            let audio = OpeningVoiceAudio(session: 1, playReadyChime: false, zeroInputRecoveryEnabled: true,
+                                          isInputMuted: { false })
+            let socket = SocketOpeningAudio(session: 1, zeroInputRecoveryEnabled: true, isInputMuted: { false })
+            let pcm = try makeMonoPCM16Buffer(frames: 480, value: 2_400)
+            let at = AVAudioTime(sampleTime: 0, atRate: 48_000)
+            if hadLiveInput {
+                audio.input(pcm, at: at)
+                socket.appendSamples([2_400])
+            }
+            _ = audio.stopCapture(session: 1)
+            _ = socket.stopCapture(session: 1)
+            let stoppedAudio = await audio.waitForLiveInput(timeout: .seconds(1))
+            let stoppedSocket = await socket.waitForLiveInput(timeout: .seconds(1))
+            XCTAssertEqual(stoppedAudio, .stopped)
+            XCTAssertEqual(stoppedSocket, .stopped)
+            audio.input(pcm, at: at)
+            socket.appendSamples([2_400])
+            let lateAudio = await audio.waitForLiveInput(timeout: .seconds(1))
+            let lateSocket = await socket.waitForLiveInput(timeout: .seconds(1))
+            XCTAssertEqual(lateAudio, .stopped)
+            XCTAssertEqual(lateSocket, .stopped)
+        }
+    }
+
+    @MainActor
     func testWaitForLiveInputDeterministicWakeupTimeoutStopAndCancellation() async throws {
         var muted = false
         let sharedSleep = ControllableSleep()

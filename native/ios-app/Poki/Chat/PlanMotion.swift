@@ -61,11 +61,12 @@ struct DrawnCheck: Shape {
 struct DrawingCheck: View {
     var color: Color
     var lineWidth: CGFloat = 2.5
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn: CGFloat = 0
     var body: some View {
         DrawnCheck(progress: drawn)
             .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-            .onAppear { withAnimation(PlanMotion.check) { drawn = 1 } }
+            .onAppear { withAnimation(reduceMotion ? nil : PlanMotion.check) { drawn = 1 } }
             .accessibilityHidden(true)
     }
 }

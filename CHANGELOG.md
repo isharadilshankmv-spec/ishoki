@@ -10,6 +10,34 @@ Build numbers correspond to the GitHub Actions run number or commit count of the
 
 ## [Unreleased]
 
+## [0.5.7-beta.1] - 2026-12-25
+
+Build 3210. Poki Setup 0.2.12.
+
+### Added
+- Added a read-only release preflight command (`npm run release:preflight`) and automated syncing of verified Poki Setup installers across prerelease channels (#1100, #1101).
+
+### Changed
+- Enforced mandatory tail approvals, isolated approval classifier prompts, and expanded multilingual sensitivity rules covering payment, deletion, send, and call actions (#1187).
+- Aligned ChatGPT voice with Codex V3 with a single retry on missing calls (#1104), and stabilized replayed model request prefixes (#1116).
+- Validated the iOS signing cache across account switches and made `lib_TestingInterop` optional (#1186).
+- Pinned Xcode 27.2 for the in-process Gym scorecard, cached simulator builds, and tightened Gym CI handling for mixed simulator identifiers and privacy replies (#1096, #1098, #1102, #1103, #1109).
+
+### Fixed
+- Prevented implicit app and connector mention popups while typing email addresses, URLs, domains, or paths (#1191).
+- Allowed escape actions to bypass read-only held state so recovery gestures can proceed (#1188).
+- Guarded `scroll_to` against unintended app switches and wired deferred connector sign-in, including handling missing server info and aborted presentation (#1189, #1133, #1143).
+- Preserved UTF-8 boundaries in streamed Claude replies (#1147) and recognized empty text fields showing placeholder text (#1097).
+- Preserved opening dictation after ChatGPT voice startup fails (#1099), renewed shared ChatGPT grants before interactive sign-in (#1067), kept carried voice history on tool-call boundaries (#948), and omitted cancelled model requests from error diagnostics (#1079).
+- Preserved interrupted task state when restoring backups (#808), reported memory import persistence failures before publishing (#929), and rejected invalid continuation picker numbers (#932).
+- Redacted API keys in failed OpenAI response errors (#1142), retried failed pairing backup writes (#1139), preserved embedded zero bytes and closed SQLite handles in Screen History (#1036, #1037), and used configured model overrides for history summaries (#1035).
+- Hardened memory, notes, and skills persistence and undo handling, including app-scoped fact separation, metadata restoration on imports, newer-edit preservation, and retention caps (#956, #980, #986, #988, #994, #997).
+- Improved reliability across Gemini tool call deduplication and stream parsing (#972, #1126, #1127, #1129, #1130), app name/icon handling (#1052, #1118), and release artifact/extension verification (#1051, #1110, #1111, #1112).
+- Handled missing installed app team metadata and required reliable developer image mount evidence in Poki Setup (#1107, #1125). Note: this beta continues to bundle the verified Poki Setup 0.2.12 installers (build 3093).
+
+### Acknowledgments
+- Thanks to @ZhehanZhang (#1067, #1097, #1098, #1099, #1103, #1104, #1107, #1116, #1125, #1147), @ScottH1122 (92 memory, history, voice, release, and CI fixes including #948, #956, #972, #980, #986, #988, #994, #997, #1035, #1036, #1037, #1051, #1052, #1079, #1110, #1111, #1112, #1118, #1126, #1127, #1129, #1130, #1133, #1139, #1142, #1143), and @Dreaminmaster (#808, #929, #932).
+
 ## [0.5.6-beta.1] - 2026-12-20
 
 Build 3093. Poki Setup 0.2.12.

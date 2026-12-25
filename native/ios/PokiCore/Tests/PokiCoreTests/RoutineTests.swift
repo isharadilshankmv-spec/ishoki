@@ -305,6 +305,107 @@ final class RoutineTests: XCTestCase {
         XCTAssertTrue(b.brief(for: "anything").contains("Mom is the contact Mama"))
     }
 
+    func testImportWriteFailureLeavesMemoryUnchangedAndCanRetry() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("poki-import-write-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("memory.json")
+        let seed = RoutineStore(url: url)
+        _ = seed.remember("Existing synthetic memory", by: "owner")
+        let originalData = try Data(contentsOf: url)
+        // Start from the persisted representation: ISO8601 drops fractional seconds.
+        let store = RoutineStore(url: url)
+        let original = store.notes
+        XCTAssertEqual(original.map(\.text), ["Existing synthetic memory"])
+        let incoming = RoutineStore(url: nil)
+        _ = incoming.remember("Incoming synthetic memory", by: "owner")
+        let data = try incoming.exportData()
+        // Replace the destination with a directory, without relying on chmod or
+        // the test process's privileges. The original bytes are retained for retry.
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try store.importData(data, by: "import"),
+                             "Import must report primary persistence failure")
+        XCTAssertEqual(store.notes, original, "A failed import must not publish unpersisted memory")
+        try FileManager.default.removeItem(at: url)
+        try originalData.write(to: url)
+        _ = try store.importData(data, by: "import")
+        XCTAssertEqual(Set(store.notes.map(\.text)), ["Existing synthetic memory", "Incoming synthetic memory"])
+        XCTAssertEqual(RoutineStore(url: url).notes, store.notes)
+    }
+
+    func testAutomaticRestoredBackupRemainsRetryableAfterPrimaryWriteFailure() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("poki-auto-restore-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("memory.json")
+        let backupDir = dir.appendingPathComponent("AgentBackup")
+        let backup = backupDir.appendingPathComponent("poki-agent-backup.json")
+        let hash = backupDir.appendingPathComponent(".last-written")
+        let seed = RoutineStore(url: url, backupDirectory: backupDir)
+        _ = seed.remember("Existing synthetic memory", by: "owner")
+        let originalData = try Data(contentsOf: url)
+        let originalHash = try Data(contentsOf: hash)
+        let target = RoutineStore(url: url, backupDirectory: backupDir)
+        let prior = target.notes
+        let notifications = LockedBox(0)
+        target.onChange = { notifications.update { $0 += 1 } }
+        let source = RoutineStore(url: nil)
+        _ = source.remember("Incoming synthetic memory", by: "owner")
+        let incoming = try source.exportData()
+        try incoming.write(to: backup)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+
+        XCTAssertNil(target.importRestoredBackup(), "Failed startup restore must not report success")
+        XCTAssertEqual(target.notes, prior, "Failed startup restore must preserve prior memory")
+        XCTAssertEqual(notifications.value, 0, "Failed startup restore must not publish a change")
+        XCTAssertEqual(try Data(contentsOf: backup), incoming)
+        XCTAssertEqual(try Data(contentsOf: hash), originalHash)
+
+        try FileManager.default.removeItem(at: url)
+        try originalData.write(to: url)
+        XCTAssertNotNil(target.importRestoredBackup())
+        XCTAssertEqual(notifications.value, 1)
+        XCTAssertEqual(Set(target.notes.map(\.text)), ["Existing synthetic memory", "Incoming synthetic memory"])
+        XCTAssertEqual(RoutineStore(url: url, backupDirectory: backupDir).notes, target.notes)
+        XCTAssertNil(target.importRestoredBackup(), "The resulting backup must not be reimported")
+        XCTAssertEqual(notifications.value, 1)
+    }
+
+
+    func testOwnerExtrasFailureStopsMemoryMerge() throws {
+        let source = RoutineStore(url: nil)
+        _ = source.remember("Synthetic incoming note", by: "owner")
+        source.extrasProvider = { ["sessions": .array([.string("synthetic")])] }
+        let data = try source.exportData(includeExtras: true)
+        let target = RoutineStore(url: nil)
+        _ = target.remember("Synthetic existing note", by: "owner")
+        let prior = target.notes
+        let notifications = LockedBox(0)
+        target.onChange = { notifications.update { $0 += 1 } }
+        XCTAssertThrowsError(try target.importOwnerData(data) { _ in
+            throw CocoaError(.fileWriteUnknown)
+        })
+        XCTAssertEqual(target.notes, prior)
+        XCTAssertEqual(notifications.value, 0)
+        let summary = try target.importOwnerData(data) { extras in
+            XCTAssertEqual(extras["sessions"]?.array, [.string("synthetic")])
+            return true
+        }
+        XCTAssertTrue(summary.contains("saved sessions"))
+        XCTAssertEqual(Set(target.notes.map(\.text)), ["Synthetic incoming note", "Synthetic existing note"])
+        XCTAssertEqual(notifications.value, 1)
+    }
+
+    func testOwnerImportWithoutRestoredExtrasDoesNotClaimSessions() throws {
+        let source = RoutineStore(url: nil)
+        _ = source.remember("Synthetic note", by: "owner")
+        source.extrasProvider = { ["sessions": .array([])] }
+        let target = RoutineStore(url: nil)
+        let summary = try target.importOwnerData(source.exportData(includeExtras: true)) { _ in false }
+        XCTAssertFalse(summary.contains("saved sessions"))
+        XCTAssertEqual(target.notes.map(\.text), ["Synthetic note"])
+    }
+
     func testTheBackupCopyIsWrittenAndARestoredOneIsMergedIn() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("poki-routines-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

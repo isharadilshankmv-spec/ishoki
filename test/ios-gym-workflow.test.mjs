@@ -90,18 +90,22 @@ test('The in-process scorecard restores and saves simulator libraries and compat
   assert.ok(xcode.key.startsWith(prefix) && xcode.key.length > prefix.length);
 });
 
-test('A failed simulator build cannot pass with a cached Poki.app', t => {
-  const cwd = mkdtempSync(join(tmpdir(), 'poki-gym-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  mkdirSync(join(cwd, 'build/sim/Build/Products/Debug-iphonesimulator/Poki.app'), { recursive: true });
-  mkdirSync(join(cwd, 'native/ios-app/scripts'), { recursive: true });
-  for (const tool of ['native/ios-app/scripts/make-assets.sh', 'brew', 'xcodegen', 'xcodebuild']) {
-    const command = tool === 'xcodebuild' ? 'echo "error: fixture build failed"; exit 65' : 'exit 0';
-    writeFileSync(join(cwd, tool), '#!/bin/sh\n' + command + '\n', { mode: 0o755 });
-  }
-  const result = spawnSync('bash', ['-e', '-c', build.split('run: |\n')[1]], {
-    cwd, encoding: 'utf8', env: { PATH: `${cwd}:/usr/bin:/bin` },
+const gymBuild = job(gym, 'gym').split('\n      - ').find(step => step.includes('-derivedDataPath build/gym'));
+
+for (const [label, step, path] of [['Poki', build, 'sim'], ['PokiGym', gymBuild, 'gym']]) {
+  test(`A failed simulator build cannot pass with a cached ${label}.app`, t => {
+    const cwd = mkdtempSync(join(tmpdir(), 'poki-gym-'));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    mkdirSync(join(cwd, `build/${path}/Build/Products/Debug-iphonesimulator/${label}.app`), { recursive: true });
+    mkdirSync(join(cwd, 'native/ios-app/scripts'), { recursive: true });
+    for (const tool of ['native/ios-app/scripts/make-assets.sh', 'brew', 'xcodegen', 'xcodebuild', 'zip']) {
+      const command = tool === 'xcodebuild' ? 'echo "error: fixture build failed"; exit 65' : 'exit 0';
+      writeFileSync(join(cwd, tool), '#!/bin/sh\n' + command + '\n', { mode: 0o755 });
+    }
+    const result = spawnSync('bash', ['-e', '-c', step.split('run: |\n')[1]], {
+      cwd, encoding: 'utf8', env: { GITHUB_WORKSPACE: cwd, PATH: `${cwd}:/usr/bin:/bin` },
+    });
+    assert.match(result.stdout, /fixture build failed/);
+    assert.notEqual(result.status, 0, 'xcodebuild failure must fail the step');
   });
-  assert.match(result.stdout, /fixture build failed/);
-  assert.notEqual(result.status, 0, 'xcodebuild failure must fail the step');
-});
+}

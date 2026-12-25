@@ -10,6 +10,33 @@ final class GeminiRetryTests: XCTestCase {
         func send(_ request: URLRequest) async throws -> ProviderHTTPResponse { response }
     }
 
+    func testTimeoutPolicyReachesUnderlyingTransport() async throws {
+        actor Recording: ProviderHTTPClient {
+            var legacyCalls = 0
+            var headersOnly: [Bool] = []
+            func send(_ request: URLRequest) async throws -> ProviderHTTPResponse {
+                legacyCalls += 1
+                return ProviderHTTPResponse(statusCode: 200, body: Data())
+            }
+            func send(_ request: URLRequest, timeoutPolicy: ProviderHTTPTimeoutPolicy) async throws -> ProviderHTTPResponse {
+                switch timeoutPolicy {
+                case .request: headersOnly.append(false)
+                case .responseHeadersOnly: headersOnly.append(true)
+                }
+                return ProviderHTTPResponse(statusCode: 200, body: Data())
+            }
+            func recorded() -> (Int, [Bool]) { (legacyCalls, headersOnly) }
+        }
+        let underlying = Recording()
+        let client: any ProviderHTTPClient = GeminiRetryTransport(underlying: underlying)
+        let request = URLRequest(url: URL(string: "https://fixture.invalid")!)
+        _ = try await client.send(request, timeoutPolicy: .responseHeadersOnly)
+        _ = try await client.send(request)
+        let (legacyCalls, policies) = await underlying.recorded()
+        XCTAssertEqual(legacyCalls, 0)
+        XCTAssertEqual(policies, [true, false])
+    }
+
     func testBodyDelayHonorsLongerHeaderAndPreservesError() async throws {
         let body = Data(#"{"error":{"status":"RESOURCE_EXHAUSTED","message":"Please retry in 3.811770317s.","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"3s"}]}}"#.utf8)
         let transport = GeminiRetryTransport(underlying: Fixture(response:

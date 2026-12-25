@@ -11,7 +11,7 @@ import Observation
 @Observable
 final class CodexVoice: SubscriptionVoice {
     static let shared = CodexVoice()
-    static let model = "gpt-live-1-codex"
+    static let model = "gpt-live-1.1-codex"
 
     struct Authorization {
         let url: URL
@@ -46,6 +46,7 @@ final class CodexVoice: SubscriptionVoice {
 
     typealias JSON = [String: Any]
     private struct Pending {
+        let id: UUID
         let continuation: CheckedContinuation<JSON, any Error>
         let timeout: Task<Void, Never>
     }
@@ -224,6 +225,20 @@ final class CodexVoice: SubscriptionVoice {
         loginAttempt = attempt
         defer { if loginAttempt == attempt { cancelLogin() } }
 
+        if let previous = CodexAccount.readAccessToken(service: codexService, home: codexHome) {
+            do {
+                try await refreshAccount()
+                guard loginAttempt == attempt else { throw CancellationError() }
+                // account/read can return a cached account even when renewal failed.
+                if let renewed = CodexAccount.readAccessToken(service: codexService, home: codexHome),
+                   renewed != previous, !CodexAccount.expiresSoon(renewed) {
+                    return
+                }
+            } catch Failure.signIn {
+                guard loginAttempt == attempt else { throw CancellationError() }
+            }
+        }
+
         let response = try await request("account/login/start", ["type": method.type])
         guard let id = response["loginId"] as? String else { throw Failure.signIn }
         guard loginAttempt == attempt else {
@@ -287,14 +302,27 @@ final class CodexVoice: SubscriptionVoice {
     }
 
     private func awaitMessage(_ key: String, timeout: Duration, send request: (() -> Bool)? = nil) async throws -> JSON {
+        try Task.checkCancellation()
         if let answer = completed.removeValue(forKey: key) { return try answer.get() }
-        return try await withCheckedThrowingContinuation { continuation in
-            let deadline = Task { [weak self] in
-                do { try await Task.sleep(for: timeout) } catch { return }
-                self?.finish(key, .failure(Failure.timedOut))
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard !Task.isCancelled else {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                let deadline = Task { [weak self] in
+                    do { try await Task.sleep(for: timeout) } catch { return }
+                    self?.finish(key, .failure(Failure.timedOut))
+                }
+                pending[key] = Pending(id: id, continuation: continuation, timeout: deadline)
+                if let request, !request() { finish(key, .failure(Failure.unavailable)) }
             }
-            pending[key] = Pending(continuation: continuation, timeout: deadline)
-            if let request, !request() { finish(key, .failure(Failure.unavailable)) }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard let self, self.pending[key]?.id == id else { return }
+                self.finish(key, .failure(CancellationError()))
+            }
         }
     }
 

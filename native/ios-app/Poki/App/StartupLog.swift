@@ -109,6 +109,7 @@ final class FramePacingProbe {
     private var hitchesOver16ms = 0
     private var hitchesOver33ms = 0
     private var currentPhase = "startup"
+    private static let retainedLineCount = 120
     private(set) var lines: [String] = []
 
     func startIfRequested() {
@@ -222,8 +223,11 @@ final class FramePacingProbe {
     private func record(_ line: String, flush: Bool) {
         AppLog.shared.add("frame-probe", line)
         lines.append(line)
+        if lines.count > Self.retainedLineCount {
+            lines.removeFirst(lines.count - Self.retainedLineCount)
+        }
         guard flush else { return }
-        let snapshot = lines.suffix(120).joined(separator: "\n") + "\n"
+        let snapshot = lines.joined(separator: "\n") + "\n"
         Task.detached(priority: .utility) {
             let file = AppFiles.support.appendingPathComponent("frame-probe.log")
             try? snapshot.write(to: file, atomically: true, encoding: .utf8)

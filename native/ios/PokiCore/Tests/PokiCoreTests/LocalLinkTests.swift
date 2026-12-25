@@ -64,6 +64,56 @@ final class LocalLinkTests: XCTestCase {
         await served.value
     }
 
+    func testACancelledRequestCannotDiscardTheResponseForAReusedID() async throws {
+        let host = Host(), socket = FakeSocket()
+        let pending = LockedBox<[String: CheckedContinuation<Void, Never>]>([:])
+        let completed = LockedBox<Set<String>>([])
+        let link = LocalLink(host: host) { request in
+            // A worker may finish after cancellation, just as a device operation can.
+            await withCheckedContinuation { continuation in
+                pending.update { $0[request.body] = continuation }
+            }
+            completed.update { _ = $0.insert(request.body) }
+            return RelayResponse(id: request.id, status: 200, headers: [:], body: request.body)
+        }
+        let served = Task { await link.serve(socket, transport: .usb) }
+        defer {
+            socket.close(code: 1000, reason: "")
+            pending.update { waits in
+                waits.values.forEach { $0.resume() }
+                waits.removeAll()
+            }
+            served.cancel()
+        }
+        await expectSoon { socket.sent.count == 1 }
+        socket.push(try hello(for: socket.sent[0]))
+        await expectSoon { socket.sent.contains { $0.contains("\"ready\"") } }
+        func request(_ body: String) -> String {
+            (["t": "req", "id": "reused", "body": .string(body)] as JSON).serialized()
+        }
+        socket.push(request("old"))
+        await expectSoon { pending.value["old"] != nil }
+        socket.push((["t": "cancel", "id": "reused"] as JSON).serialized())
+        socket.push(request("new"))
+        await expectSoon { pending.value["new"] != nil }
+        pending.update { $0.removeValue(forKey: "old") }?.resume()
+        await expectSoon { completed.value.contains("old") }
+        // Let the cancelled worker unwind before finishing the new worker.
+        await sleep(seconds: 0.1)
+        pending.update { $0.removeValue(forKey: "new") }?.resume()
+        await expectSoon {
+            socket.sent.contains { text in
+                guard let frame = try? JSON.parse(text) else { return false }
+                return frame["t"]?.string == "res" && frame["body"]?.string == "new"
+            }
+        }
+        let responses = socket.sent.compactMap { try? JSON.parse($0) }.filter { $0["t"]?.string == "res" }
+        XCTAssertEqual(responses.compactMap { $0["body"]?.string }, ["new"])
+        socket.close(code: 1000, reason: "")
+        await served.value
+    }
+
+
     func testSilentComputerClosesAtItsDeadlineWithoutWaitingForAPoll() async throws {
         let host = Host(), socket = FakeSocket(), ended = LockedBox(false)
         let connection = link(host, LockedBox([]))

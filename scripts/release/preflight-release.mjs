@@ -26,11 +26,14 @@ function options() {
   return { ...values, channel };
 }
 
-function run(command, args, cwd = root, stdout = 'pipe') {
+function run(command, args, cwd = root, stdout = 'pipe', { clearGitLocalEnv = false } = {}) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' };
   // A caller in a Git hook may have exported the checkout's index and work tree.
   if (cwd !== root) {
     for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY']) delete env[key];
+  }
+  if (clearGitLocalEnv) {
+    for (const key of run('git', ['rev-parse', '--local-env-vars']).split(/\s+/)) delete env[key];
   }
   const result = spawnSync(command, args, {
     cwd, encoding: 'utf8', stdio: ['ignore', stdout, 'pipe'], timeout: 180_000,
@@ -112,6 +115,9 @@ function metadata(manifest, offline, cwd = root) {
 function launcherMetadata(offline) {
   const manifest = 'native/launcher/Cargo.toml';
   if (existsSync(join(root, '.deps/idevice-launcher/idevice/Cargo.toml'))) {
+    // The helper takes its read-only verification path for an existing checkout.
+    // The helper uses Git in a different repository even though it starts here.
+    run('bash', ['native/launcher/fetch-idevice.sh'], root, 'pipe', { clearGitLocalEnv: true });
     return metadata(manifest, offline);
   }
   if (offline) throw new Error('Missing .deps/idevice-launcher. Prepare the pinned dependency before running offline.');

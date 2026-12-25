@@ -135,7 +135,7 @@ struct MemoryView: View {
         .onChange(of: library.items) { exportURL = library.exportFile() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             switch result {
-            case .success(let url): library.importFile(url)
+            case .success(let url): Task { await library.importFile(url) }
             case .failure(let error): library.message = error.localizedDescription
             }
         }

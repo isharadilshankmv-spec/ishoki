@@ -283,20 +283,24 @@ public enum FastVoiceSafetyGuard {
         guard let open = rest.lastIndex(of: "["),
               let close = rest[open...].firstIndex(of: "]") else { return nil }
         let nums = rest[rest.index(after: open)..<close]
-            .split(separator: ",")
-            .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        guard nums.count == 4 else { return nil }
-        return Rect(x: nums[0], y: nums[1], width: nums[2], height: nums[3])
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard nums.count == 4,
+              let x = nums[0], let y = nums[1], let width = nums[2], let height = nums[3],
+              [x, y, width, height].allSatisfy(\.isFinite), width >= 0, height >= 0,
+              (x + width).isFinite, (y + height).isFinite else { return nil }
+        return Rect(x: x, y: y, width: width, height: height)
     }
 
     private static func extractParenCenter(in rest: String) -> (x: Double, y: Double)? {
         guard let open = rest.lastIndex(of: "("),
               let close = rest[open...].firstIndex(of: ")") else { return nil }
         let nums = rest[rest.index(after: open)..<close]
-            .split(separator: ",")
-            .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        guard nums.count == 2 else { return nil }
-        return (nums[0], nums[1])
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard nums.count == 2, let x = nums[0], let y = nums[1],
+              x.isFinite, y.isFinite else { return nil }
+        return (x, y)
     }
 
     private static let homeIndicator = TopSafeAreaGeometry(topInset: 0, hasDynamicIsland: false, bottomInset: 34)

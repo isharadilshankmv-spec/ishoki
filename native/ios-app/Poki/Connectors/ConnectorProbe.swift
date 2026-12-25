@@ -97,12 +97,31 @@ struct ConnectorProbe: Equatable {
 
     /// The server's own name from an initialize answer, as JSON or as one server-sent event.
     static func serverName(fromInitialize body: Data) -> String? {
+        func name(in text: String) -> String? {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+                  let result = object["result"] as? [String: Any],
+                  let info = result["serverInfo"] as? [String: Any] else { return nil }
+            let name = (info["title"] as? String).flatMap {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+            } ?? (info["name"] as? String)
+            return name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? name : nil
+        }
         let text = String(decoding: body, as: UTF8.self)
-        let json = text.split(separator: "\n").first { $0.hasPrefix("data:") }.map { String($0.dropFirst(5)) } ?? text
-        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-              let result = object["result"] as? [String: Any], let info = result["serverInfo"] as? [String: Any] else { return nil }
-        let name = (info["title"] as? String) ?? (info["name"] as? String)
-        return name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? name : nil
+        if let direct = name(in: text) { return direct }
+        var data: [String] = []
+        // SSE events can use CRLF, multiple data fields, and notifications before the response.
+        for raw in text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            if line.isEmpty {
+                if let found = name(in: data.joined(separator: "\n")) { return found }
+                data.removeAll(keepingCapacity: true)
+            } else if line.hasPrefix("data:") {
+                var value = String(line.dropFirst(5))
+                if value.hasPrefix(" ") { value.removeFirst() }
+                data.append(value)
+            }
+        }
+        return name(in: data.joined(separator: "\n"))
     }
 
     // MARK: The live check
@@ -132,7 +151,8 @@ struct ConnectorProbe: Equatable {
         guard let http = response as? HTTPURLResponse else { throw Failure.unreachable }
         switch http.statusCode {
         case 200..<300:
-            probe.serverName = serverName(fromInitialize: body)
+            guard let name = serverName(fromInitialize: body) else { throw Failure.notMCP(http.statusCode) }
+            probe.serverName = name
             await progress(.server, http.statusCode)
             await progress(.signInSettings, 0)
             await progress(.provider, 0)

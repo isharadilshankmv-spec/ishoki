@@ -325,40 +325,60 @@ static NSArray<NSString *> *SRSelectorsWith(Class cls, NSString *part) {
     [_lifecycleLock unlock];
     return value;
 }
+static NSString *const SRDeveloperRoot = @"/System/Developer";
+static NSString *const SRTestingInteropRelativePath = @"/usr/lib/lib_TestingInterop.dylib";
+
+static NSArray<NSString *> *SRDeveloperFrameworkRelativePaths(void) {
+    // Ordered paths recovered from 0x100ce91a8 -> 0x100ce7ef0.
+    return @[
+        @"/Library/PrivateFrameworks/XCTestSupport.framework/XCTestSupport",
+        SRTestingInteropRelativePath,
+        @"/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore",
+        @"/Library/Frameworks/XCUIAutomation.framework/XCUIAutomation",
+    ];
+}
+
 - (BOOL)loadDeveloperFrameworks:(NSError **)error {
     [_frameworkLock lock];
     @try { return [self loadDeveloperFrameworksLocked:error]; }
     @finally { [_frameworkLock unlock]; }
 }
-- (BOOL)loadDeveloperFrameworksLocked:(NSError **)error {
-    // Ordered NSArray recovered from 0x100ce91a8 -> 0x100ce7ef0.
-    NSArray *paths = @[
-        @"/System/Developer/Library/PrivateFrameworks/XCTestSupport.framework/XCTestSupport",
-        @"/System/Developer/usr/lib/lib_TestingInterop.dylib",
-        @"/System/Developer/Library/PrivateFrameworks/XCTestCore.framework/XCTestCore",
-        @"/System/Developer/Library/Frameworks/XCUIAutomation.framework/XCUIAutomation"];
-#if TARGET_OS_SIMULATOR
-    // A simulator has no Developer disk image: the same files are in Xcode's simulator platform.
-    NSString *root = NSProcessInfo.processInfo.environment[@"POKI_SIMULATOR_DEVELOPER_DIR"];
-    if (root.length) {
-        // Xcode 26.3's simulator platform ships no lib_TestingInterop.dylib (XCTestCore loads without
-        // it there); a file that is not in the platform is left out rather than failing the session.
-        NSMutableArray *moved = [NSMutableArray array];
-        for (NSString *path in paths) {
-            NSString *inPlatform = [root stringByAppendingString:[path substringFromIndex:@"/System/Developer".length]];
-            if ([NSFileManager.defaultManager fileExistsAtPath:inPlatform]) [moved addObject:inPlatform];
-        }
-        paths = moved;
-    }
-#endif
-    for (NSString *path in paths) {
+- (BOOL)loadDeveloperFrameworksFromRoot:(NSString *)developerRoot
+                             fileExists:(BOOL (^)(NSString *path))fileExists
+                                 loader:(BOOL (^)(NSString *path))loader
+                                  error:(NSError **)error {
+    NSString *root = developerRoot.length ? developerRoot : SRDeveloperRoot;
+    for (NSString *relativePath in SRDeveloperFrameworkRelativePaths()) {
+        NSString *path = [root stringByAppendingString:relativePath];
+        BOOL optional = [relativePath isEqualToString:SRTestingInteropRelativePath];
         if ([_loaded containsObject:path]) continue;
-        if (!dlopen(path.UTF8String, RTLD_NOW | RTLD_GLOBAL)) {
+        // Xcode 26.3 Developer Disk Images and simulator platforms may omit lib_TestingInterop.dylib;
+        // load it only when present while keeping core XCTest frameworks fail-closed.
+        if (optional && !fileExists(path)) continue;
+        if (!loader(path)) {
             return SRFail(error, @"developer_framework_unavailable");
         }
         [_loaded addObject:path]; // Keep loaded for the lifetime of the process.
     }
     return YES;
+}
+- (BOOL)loadDeveloperFrameworksLocked:(NSError **)error {
+    NSString *root = SRDeveloperRoot;
+#if TARGET_OS_SIMULATOR
+    // A simulator has no Developer disk image: the same files are in Xcode's simulator platform.
+    NSString *simRoot = NSProcessInfo.processInfo.environment[@"POKI_SIMULATOR_DEVELOPER_DIR"];
+    if (simRoot.length) {
+        root = simRoot;
+    }
+#endif
+    return [self loadDeveloperFrameworksFromRoot:root
+                                      fileExists:^BOOL(NSString *path) {
+                                          return [NSFileManager.defaultManager fileExistsAtPath:path];
+                                      }
+                                          loader:^BOOL(NSString *path) {
+                                              return dlopen(path.UTF8String, RTLD_NOW | RTLD_GLOBAL) != NULL;
+                                          }
+                                           error:error];
 }
 - (id)prepareLocked:(NSError **)error enable:(BOOL)enable {
     if (![self loadDeveloperFrameworks:error]) return nil;

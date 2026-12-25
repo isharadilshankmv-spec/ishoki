@@ -524,6 +524,11 @@ def summarize_artifact_bundles(target: str, kind: str, bundle_records: list[dict
         "minimum_os_version",
     )
     for extra in bundle_records[1:]:
+        for key in ("version", "build"):
+            if extra[key] != primary[key]:
+                raise VerificationError(
+                    f"{extra['bundle']} {key} is {extra[key]!r}; main app has {primary[key]!r}"
+                )
         diffs = [
             f"{k}={extra[k]!r} (main app has {primary[k]!r})"
             for k in signature_keys

@@ -492,6 +492,7 @@ private struct LiveBear: UIViewRepresentable {
     }
 
     func updateUIView(_ canvas: BearCanvas, context: Context) {
+        canvas.resize(pixels: pixels)
         canvas.animated = outfitMotion == .animated
         canvas.act = act
         canvas.live = live
@@ -614,6 +615,15 @@ private final class BearCanvas: UIView {
         if dressing?.wear(outfit, colors: colors, motion: presented ? motion : .immediate, now: CACurrentMediaTime()) == true, live {
             resume()
         }
+    }
+
+    func resize(pixels: Int) {
+        guard let layer = layer as? CAMetalLayer else { return }
+        let size = CGSize(width: max(pixels, 1), height: max(pixels, 1))
+        guard layer.drawableSize != size else { return }
+        layer.drawableSize = size
+        settling = 3
+        if live { resume() }
     }
 
     init(loaded: BearModel.Loaded, pixels: Int, heldFrame: Double?, drawn: @escaping () -> Void) {

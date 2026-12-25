@@ -136,7 +136,7 @@ final class LocalLink: @unchecked Sendable {
     func serve(_ socket: WebSocketConnection, transport: LocalTransport) async {
         defer { socket.close(code: 1000, reason: "") }
         guard let client = try? await handshake(socket, transport: transport) else { return }
-        let inflight = LockedBox<[String: Task<Void, Never>]>([:])
+        let inflight = LockedBox<[String: (token: UUID, task: Task<Void, Never>)]>([:])
         let lastHeard = LockedBox(now())
         let watchdog = Task { [silentLimit] in
             while !Task.isCancelled {
@@ -147,7 +147,7 @@ final class LocalLink: @unchecked Sendable {
         }
         defer {
             watchdog.cancel()
-            inflight.value.values.forEach { $0.cancel() }
+            inflight.value.values.forEach { $0.task.cancel() }
         }
         while true {
             guard let text = try? await socket.receive() else { return }
@@ -164,14 +164,25 @@ final class LocalLink: @unchecked Sendable {
                 headers[PokiCore.transportHeader] = transport.rawValue
                 let request = RelayRequest(id: id, method: frame["method"]?.string ?? "POST", headers: headers, body: frame["body"]?.string ?? "")
                 let handler = self.handler
-                let task = Task {
-                    let response = await handler(request)
-                    guard inflight.update({ $0.removeValue(forKey: id) != nil }), !Task.isCancelled else { return }
-                    try? await socket.send(Self.frame(for: response).serialized())
+                let token = UUID()
+                let replaced = inflight.update { calls in
+                    // Register under the same lock used by completion, so even an immediate answer
+                    // sees its registration. A cancelled worker may finish after its ID is reused.
+                    let task = Task {
+                        let response = await handler(request)
+                        let ownsID = inflight.update { calls in
+                            guard calls[id]?.token == token else { return false }
+                            calls.removeValue(forKey: id)
+                            return true
+                        }
+                        guard ownsID, !Task.isCancelled else { return }
+                        try? await socket.send(Self.frame(for: response).serialized())
+                    }
+                    return calls.updateValue((token, task), forKey: id)?.task
                 }
-                inflight.update { $0[id] = task }
+                replaced?.cancel()
             case "cancel":
-                if let id = frame["id"]?.string { inflight.update { $0.removeValue(forKey: id) }?.cancel() }
+                if let id = frame["id"]?.string { inflight.update { $0.removeValue(forKey: id) }?.task.cancel() }
             case "close":
                 return
             default:

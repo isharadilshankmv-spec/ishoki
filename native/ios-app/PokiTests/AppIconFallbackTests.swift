@@ -50,6 +50,30 @@ final class AppIconFallbackTests: XCTestCase {
         XCTAssertTrue(store.icon(alias) === newImage)
     }
 
+    func testDeferredLookupPreservesAnAppNameContainingAPipe() {
+        defer { DynamicApps.set([]) }
+        let name = "Transit | Tickets"
+        let id = "test.icon." + UUID().uuidString
+        DynamicApps.set([.init(id: id, name: name, user: true)])
+        let image = picture(.red)
+        var probes: [String] = []
+        let store = AppIconStore(installed: { bundleID, dark in
+            if dark { probes.append(bundleID) }
+            return bundleID == id && dark ? image : nil
+        })
+        store.deferSystemLookups = true
+
+        XCTAssertNil(store.icon(name, dark: true))
+        XCTAssertTrue(probes.isEmpty)
+        let before = store.arrivals
+        store.flushDeferredSystemLookups()
+
+        XCTAssertEqual(probes, [id])
+        XCTAssertEqual(store.arrivals, before + 1)
+        XCTAssertTrue(store.icon(name, dark: true) === image)
+        XCTAssertEqual(probes, [id])
+    }
+
     func testAnEmptyInstalledIconFallsBackToTheCarriedOne() {
         let empty = picture(nil)
         let store = AppIconStore(installed: { _, _ in empty })

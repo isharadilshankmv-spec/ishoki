@@ -160,22 +160,154 @@ struct PendingApproval: Codable, Hashable {
     /// The card offers Don’t Ask Again.
     var offersStopAsking: Bool { stopsWhenOff == true }
 
-    /// The approval as one short question, the same on every card, the island, the Lock Screen and
-    /// the notification. It comes from the kind the rules saw in PokiCore's reason, never from the
-    /// agent's words ("Allow payment?").
-    var question: String {
-        // Several sensitive actions in one batch: the first one's kind, as PokiCore asks from it.
-        var reason = self.reason
-        if let first = reason.range(of: #"^multiple sensitive actions: action \d+: "#, options: .regularExpression) {
-            reason = String(reason[first.upperBound...])
+    /// Splits a single or consolidated PokiCore approval reason into individual action reasons
+    /// without splitting semicolons inside balanced parenthesized app names (e.g. `Alpha; Beta`).
+    /// For batched strings, `; action N:` always starts a new segment even if an earlier app name
+    /// had an unclosed `(`, and unbalanced parentheses or empty segments always mark `malformed = true`
+    /// so `ApprovalClassifier.requiresOwner` fails closed.
+    static func reasonParts(from raw: String) -> (parts: [String], malformed: Bool, hasEmptySegment: Bool) {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return ([], true, true) }
+        let batchPrefix = "multiple sensitive actions:"
+        let isBatch = text.lowercased().hasPrefix(batchPrefix)
+        if isBatch {
+            text = String(text.dropFirst(batchPrefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return ([], true, true) }
         }
-        if reason.hasPrefix("a payment") { return String(activity: "Allow payment?") }
-        if reason.hasPrefix("deleting") { return String(activity: "Allow deletion?") }
-        if reason.hasPrefix("sending") { return String(activity: "Allow sending a message?") }
-        if reason.hasPrefix("a call") { return String(activity: "Allow a call?") }
-        if reason.hasPrefix("typing into a password") { return String(activity: "Allow typing a password?") }
-        if reason.hasPrefix("input in") { return String(activity: "Allow a step in a protected app?") }
-        return String(activity: "Allow this step?")
+        func startsWithActionLabel(_ slice: Substring) -> Bool {
+            slice.range(of: #"^\s*action \d+:"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+
+        // Split on `;` at parenthesis depth 0, or on `; action N:` inside batches so an unclosed `(`
+        // in an app name (such as `Chat (Beta`) can never swallow subsequent actions.
+        var rawSegments: [String] = []
+        var current = ""
+        var parenDepth = 0
+        var unbalanced = false
+        var idx = text.startIndex
+        while idx < text.endIndex {
+            let ch = text[idx]
+            let next = text.index(after: idx)
+            if ch == "(" {
+                parenDepth += 1
+                current.append(ch)
+            } else if ch == ")" {
+                if parenDepth == 0 {
+                    unbalanced = true
+                } else {
+                    parenDepth -= 1
+                }
+                current.append(ch)
+            } else if ch == ";", parenDepth == 0 || (isBatch && startsWithActionLabel(text[next...])) {
+                if parenDepth != 0 {
+                    unbalanced = true
+                    parenDepth = 0
+                }
+                rawSegments.append(current)
+                current = ""
+            } else {
+                current.append(ch)
+            }
+            idx = next
+        }
+        if parenDepth != 0 {
+            unbalanced = true
+        }
+        rawSegments.append(current)
+
+        // If an unprefixed string had unbalanced parentheses and embedded semicolons, fall back to
+        // splitting those segments on `;` so trailing payment/deletion reasons still surface in UI.
+        let segments: [String] = if unbalanced {
+            rawSegments.flatMap { seg -> [String] in
+                seg.contains(";") ? seg.components(separatedBy: ";") : [seg]
+            }
+        } else {
+            rawSegments
+        }
+
+        var parts: [String] = []
+        var hasEmptySegment = false
+        for segment in segments {
+            var trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                hasEmptySegment = true
+                continue
+            }
+            if let range = trimmed.range(of: #"^action \d+:\s*"#, options: [.regularExpression, .caseInsensitive]) {
+                trimmed = String(trimmed[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
+                    hasEmptySegment = true
+                    continue
+                }
+            }
+            parts.append(trimmed)
+        }
+        let malformed = unbalanced || hasEmptySegment || parts.isEmpty
+        return (parts, malformed, hasEmptySegment)
+    }
+
+    private enum SensitiveKind: Hashable {
+        case payment, deletion, sending, call, password, protectedApp, other
+
+        init(reason: String) {
+            if reason.hasPrefix("a payment") { self = .payment }
+            else if reason.hasPrefix("deleting") { self = .deletion }
+            else if reason.hasPrefix("sending") { self = .sending }
+            else if reason.hasPrefix("a call") { self = .call }
+            else if reason.hasPrefix("typing into a password") || reason.hasPrefix("submitting a password") { self = .password }
+            else if reason.hasPrefix("input in") { self = .protectedApp }
+            else { self = .other }
+        }
+
+        var singleQuestion: String {
+            switch self {
+            case .payment: String(activity: "Allow payment?")
+            case .deletion: String(activity: "Allow deletion?")
+            case .sending: String(activity: "Allow sending a message?")
+            case .call: String(activity: "Allow a call?")
+            case .password: String(activity: "Allow typing a password?")
+            case .protectedApp: String(activity: "Allow a step in a protected app?")
+            case .other: String(activity: "Allow this step?")
+            }
+        }
+
+        var shortLabel: String {
+            switch self {
+            case .payment: String(activity: "payment")
+            case .deletion: String(activity: "deletion")
+            case .sending: String(activity: "a message")
+            case .call: String(activity: "a call")
+            case .password: String(activity: "typing a password")
+            case .protectedApp: String(activity: "a step in a protected app")
+            case .other: String(activity: "another sensitive step")
+            }
+        }
+    }
+
+    /// The approval as one short question, the same on every card, the island, the Lock Screen and
+    /// the notification. It comes from the kinds the rules saw in PokiCore's reason, never from the
+    /// agent's words ("Allow payment?", or "Allow a message and payment?" for mixed batches).
+    var question: String {
+        let parsed = Self.reasonParts(from: self.reason)
+        var kinds: [SensitiveKind] = []
+        for part in parsed.parts {
+            let kind = SensitiveKind(reason: part)
+            if !kinds.contains(kind) { kinds.append(kind) }
+        }
+        if parsed.hasEmptySegment, !kinds.contains(.other) {
+            kinds.append(.other)
+        }
+        guard let first = kinds.first else { return String(activity: "Allow this step?") }
+        guard kinds.count > 1 else { return first.singleQuestion }
+        let labels = kinds.map(\.shortLabel)
+        let joined: String
+        if labels.count == 2 {
+            joined = String(activity: "\(labels[0]) and \(labels[1])")
+        } else {
+            let leading = labels.dropLast().joined(separator: String(activity: ", "))
+            joined = String(activity: "\(leading) and \(labels[labels.count - 1])")
+        }
+        return String(activity: "Allow \(joined)?")
     }
 }
 

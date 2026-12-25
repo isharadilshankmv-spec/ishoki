@@ -198,12 +198,20 @@ enum BacktapeApps {
         var merged: [(app: String, count: Int)] = []
         var places: [String: Int] = [:]
         for (app, count) in counts.sorted(by: { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }) {
-            let key = name(app).lowercased()
+            // Keep explicit bundle IDs distinct, even for different editions or namesakes.
+            // A display name can join an ID only when an identity lookup resolves it.
+            let identity: String
+            if KnownApps.byID[app.lowercased()] != nil || DynamicApps.name(forID: app) != nil {
+                identity = app
+            } else {
+                identity = KnownApps.find(app)?.id ?? DynamicApps.id(forName: app) ?? app
+            }
+            let key = identity.lowercased()
             if let index = places[key] {
                 merged[index].count += count
             } else {
                 places[key] = merged.count
-                merged.append((app, count))
+                merged.append((identity, count))
             }
         }
         return merged.sorted { $0.count > $1.count }.map { (app: $0.app, share: Double($0.count) / total) }

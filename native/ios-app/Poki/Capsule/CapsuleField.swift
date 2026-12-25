@@ -573,11 +573,15 @@ final class CapsuleTextView: UITextView {
         if selectedRange.location > 0, markedTextRange == nil,
            textStorage.attribute(.attachment, at: selectedRange.location - 1, effectiveRange: nil) is PillTextAttachment { return nil }
         let caretPlain = plainOffset(selectedRange.location)
-        let before = String((plainText as NSString).substring(to: min(caretPlain, (plainText as NSString).length)))
+        let plain = plainText as NSString
+        let split = min(caretPlain, plain.length)
+        let before = plain.substring(to: split)
+        let after = plain.substring(from: split)
         let pendingStart = markedTextRange.map { plainOffset(offset(from: beginningOfDocument, to: $0.start)) }
-        guard let found = MentionSearch.query(before: before, pendingStart: pendingStart) else { return nil }
+        guard let found = MentionSearch.query(before: before, after: after, pendingStart: pendingStart),
+              found.start >= 0, found.start <= split else { return nil }
         let caret = caretRect(for: caretPosition).offsetBy(dx: -contentOffset.x, dy: -contentOffset.y)
-        return MentionQuery(text: found.text, range: NSRange(location: found.start, length: caretPlain - found.start),
+        return MentionQuery(text: found.text, range: NSRange(location: found.start, length: split - found.start),
                             caret: caret, pending: pendingStart != nil, explicit: found.explicit)
     }
 

@@ -230,7 +230,7 @@ enum VoiceTurnTarget: Equatable, Sendable {
             var launchedApp: String?
             var resolved: VoiceTurnTarget?
             for action in actions {
-                if let bundle = VoiceTurnTiming.nonEmpty(action["launch"]) {
+                if let bundle = VoiceTurnTiming.launchBundle(action["launch"]) {
                     launchedApp = bundle
                     resolved = .appForeground(name: VoiceTurnTiming.canonicalApp(for: bundle)?.canonicalName, bundleID: bundle)
                 }
@@ -458,7 +458,14 @@ enum VoiceTurnTiming {
             }
             if usedLiveVision || screen.liveDescription != nil { return .phoneTreeAndLiveVision }
             if screen.headerLines.contains(where: { $0.lowercased().contains("taken apart from the runner") }) { return .phoneHostScreenshot }
-            if output.contains("read from the picture") { return .phoneScreenshotOCR }
+            if output.split(whereSeparator: \.isNewline).contains(where: { line in
+                let text = line.trimmingCharacters(in: .whitespaces)
+                return text.range(of: #"^elements \(\d+, read from the picture because "#, options: .regularExpression) != nil
+                    || text.range(
+                        of: #"^(?:found by scroll_to: )?[+~ ]*\d+\s+\w+\s+"[^\n]*"\s+\[[^\]]+\][^"]* \(read from the picture\)(?: \(keyboard key\))?(?: \(tap \d+\))?$"#,
+                        options: .regularExpression
+                    ) != nil
+            }) { return .phoneScreenshotOCR }
             if hasScreen { return .phoneTreeAndScreenshot }
             if screen.appHeader != nil || !screen.elements.isEmpty || screen.hasScreenChangedTrue {
                 return .phoneAccessibilityTree
@@ -496,7 +503,9 @@ enum VoiceTurnTiming {
         }
         if name == "do", let actions = args["actions"] as? [[String: Any]] {
             for action in actions {
-                if let bundle = nonEmpty(action["launch"]), screen.appMatches([bundle]) { return true }
+                if let bundle = launchBundle(action["launch"]), screen.appMatches([bundle]) {
+                    return true
+                }
                 if let button = action["button"] as? String, button.lowercased() == "home",
                    screen.appMatches(["com.apple.springboard"]) { return true }
                 if action["scroll_to"] != nil, screen.hasFoundByScrollTo { return true }
@@ -657,6 +666,13 @@ enum VoiceTurnTiming {
         fields.append(("mac_tools_roundtrip_ms", "\(clock.macToolsRoundtripMS)"))
         fields.append(("calls", clock.callNames.isEmpty ? "none" : clock.callNames.joined(separator: ",")))
         return fields
+    }
+
+    /// PokiCore accepts either a bundle string or an object with bundle and optional fresh.
+    static func launchBundle(_ value: Any?) -> String? {
+        let bundle = (value as? String) ?? ((value as? [String: Any])?["bundle"] as? String)
+        guard let bundle = bundle?.trimmingCharacters(in: .whitespacesAndNewlines), !bundle.isEmpty else { return nil }
+        return bundle
     }
 
     static func parseJSONObject(_ text: String) -> [String: Any]? {

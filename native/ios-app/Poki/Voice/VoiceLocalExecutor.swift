@@ -162,6 +162,11 @@ final class VoiceLocalExecutor: VoiceTaskExecuting {
                 cleaned = Array(cleaned.suffix(limit))
             }
         }
+        // A size boundary can split a tool batch from its assistant call. Keep only complete
+        // exchanges: providers require each retained tool result to follow its matching call.
+        while let first = cleaned.first, case .toolResult = first {
+            cleaned.removeFirst()
+        }
         return cleaned
     }
 

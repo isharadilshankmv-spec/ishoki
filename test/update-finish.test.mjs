@@ -56,6 +56,8 @@ test('an installed update gives restart instructions when the old process surviv
       var sessionOn = true
       var sessionStartTask: Task<Void, Never>?
       var pendingPrepareForTask = true
+      var pendingFastVoiceWake = true
+      var launcherStartedMountedOnly = true
       var idleTimer: Timer?
       enum AutomationPath { case inProcess, runner }
       var automationPath = AutomationPath.inProcess
@@ -78,6 +80,7 @@ test('an installed update gives restart instructions when the old process surviv
     }`);
     await exec('swiftc', ['-parse-as-library', '-D', 'POKI_APP',
       fileURLToPath(new URL('../native/ios-app/Shared/AppLocalization.swift', import.meta.url)), join(dir, 'SelfSigner.swift'), join(dir, 'UpdateStep.swift'), join(dir, 'AppModel.swift'),
+      fileURLToPath(new URL('../native/ios-app/Shared/PokiSigningIdentity.swift', import.meta.url)),
       fileURLToPath(new URL('./fixtures/update-finish/Runtime.swift', import.meta.url)),
       '-o', executable]);
     for (const language of ['en', 'zh-Hans', 'zh-Hant']) {

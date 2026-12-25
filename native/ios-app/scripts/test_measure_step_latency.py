@@ -16,6 +16,18 @@ SPEC.loader.exec_module(MOD)
 
 
 class MeasureStepLatencyIsolationTests(unittest.TestCase):
+    def test_empty_measurement_plans_are_rejected_before_any_host_work(self):
+        for options in (["--rounds", "0"], ["--rounds", "-1"],
+                        ["--tasks", " , "], ["--profiles", " , "],
+                        ["--tasks", "unknown"]):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / "must-not-exist"
+                with mock.patch.object(MOD, "resolve_developer_dir", side_effect=AssertionError("host work started")):
+                    with self.assertRaises(SystemExit) as stopped:
+                        MOD.main(["--target", "fixture=abc=/unused/Poki.app", "--out", str(output), *options])
+                self.assertEqual(stopped.exception.code, 2)
+                self.assertFalse(output.exists())
+
     def test_cli_rejects_external_udid_flag(self):
         proc = subprocess.run(
             [
