@@ -235,31 +235,70 @@ fn coord(request: &Value, key: &str) -> Result<u16, Failure> {
         .ok_or_else(|| Failure::new(format!("{key} must be 0..65535")).code("config"))
 }
 
+/// One finger's path: (x, y, ms from the start), at least two points, times not going back.
+/// From "path": [{"x", "y", "t_ms"}, ...], or from x, y (a tap) and x2, y2, hold_ms, duration_ms (a drag).
+fn finger_path(request: &Value) -> Result<Vec<(u16, u16, u64)>, Failure> {
+    let mut points: Vec<(u16, u16, u64)> = Vec::new();
+    if let Some(list) = request["path"].as_array() {
+        for point in list {
+            let t = point["t_ms"].as_f64().filter(|t| (0.0..=60_000.0).contains(t))
+                .ok_or_else(|| Failure::new("every path point needs t_ms 0..60000").code("config"))?.round() as u64;
+            if points.last().is_some_and(|last| t < last.2) {
+                return Err(Failure::new("path times must not go back").code("config"));
+            }
+            points.push((coord(point, "x")?, coord(point, "y")?, t));
+        }
+        if points.len() < 2 {
+            return Err(Failure::new("a path needs two points or more").code("config"));
+        }
+    } else {
+        let (x1, y1) = (coord(request, "x")?, coord(request, "y")?);
+        let (x2, y2) = match (request.get("x2"), request.get("y2")) {
+            (Some(_), Some(_)) => (coord(request, "x2")?, coord(request, "y2")?),
+            _ => (x1, y1),
+        };
+        let hold = request["hold_ms"].as_u64().unwrap_or(if (x1, y1) == (x2, y2) { 60 } else { 0 }).min(5000);
+        let duration = request["duration_ms"].as_u64().unwrap_or(400).clamp(50, 5000);
+        points.push((x1, y1, 0));
+        if (x1, y1) == (x2, y2) {
+            points.push((x1, y1, hold));
+        } else {
+            points.push((x1, y1, hold));
+            points.push((x2, y2, hold + duration));
+        }
+    }
+    // A press shorter than this is often not seen as a tap.
+    if points.iter().all(|p| (p.0, p.1) == (points[0].0, points[0].1)) {
+        let last = points.len() - 1;
+        points[last].2 = points[last].2.max(60);
+    }
+    Ok(points)
+}
+
 async fn touch(s: &mut Session, request: &Value) -> Result<Value, Failure> {
-    let (x1, y1) = (coord(request, "x")?, coord(request, "y")?);
-    let (x2, y2) = match (request.get("x2"), request.get("y2")) {
-        (Some(_), Some(_)) => (coord(request, "x2")?, coord(request, "y2")?),
-        _ => (x1, y1),
-    };
-    let hold = Duration::from_millis(request["hold_ms"].as_u64().unwrap_or(if (x1, y1) == (x2, y2) { 60 } else { 0 }).min(5000));
-    let duration = Duration::from_millis(request["duration_ms"].as_u64().unwrap_or(400).clamp(50, 5000));
+    let points = finger_path(request)?;
     hold_gate(s).await?;
     let mut hid = Hid::connect_rsd(&mut s.device.adapter, &mut s.device.rsd).await.map_err(|e| Failure::new(format!("no HID service: {e:?}")).code("no_hid"))?;
+    let (first, end) = (points[0], *points.last().expect("two points or more"));
     let result: Result<(), Failure> = async {
-        send_touch(&mut hid, TOUCHSCREEN_STATE_CONTACT, x1, y1).await?;
-        if (x1, y1) == (x2, y2) {
-            tokio::time::sleep(hold.max(Duration::from_millis(60))).await;
-        } else {
-            if !hold.is_zero() {
-                tokio::time::sleep(hold).await;
+        let start = Instant::now();
+        send_touch(&mut hid, TOUCHSCREEN_STATE_CONTACT, first.0, first.1).await?;
+        for pair in points.windows(2) {
+            let ((x1, y1, t1), (x2, y2, t2)) = (pair[0], pair[1]);
+            if (x1, y1) == (x2, y2) || t2 <= t1 {
+                tokio::time::sleep_until(start + Duration::from_millis(t2)).await;
+                if (x1, y1) != (x2, y2) {
+                    send_touch(&mut hid, TOUCHSCREEN_STATE_CONTACT, x2, y2).await?;
+                }
+                continue;
             }
-            let steps = (duration.as_millis() as u32).div_ceil(16).max(2);
-            let start = Instant::now();
+            // A move every ~16 ms, on time from the start, so the speed is the one asked.
+            let steps = ((t2 - t1) as u32).div_ceil(16).max(2);
             for step in 1..=steps {
-                let t = step as f64 / steps as f64;
-                let x = (x1 as f64 + (x2 as f64 - x1 as f64) * t).round() as u16;
-                let y = (y1 as f64 + (y2 as f64 - y1 as f64) * t).round() as u16;
-                tokio::time::sleep_until(start + duration * step / steps).await;
+                let f = step as f64 / steps as f64;
+                let x = (x1 as f64 + (x2 as f64 - x1 as f64) * f).round() as u16;
+                let y = (y1 as f64 + (y2 as f64 - y1 as f64) * f).round() as u16;
+                tokio::time::sleep_until(start + Duration::from_millis(t1) + Duration::from_millis(t2 - t1) * step / steps).await;
                 send_touch(&mut hid, TOUCHSCREEN_STATE_CONTACT, x, y).await?;
             }
         }
@@ -267,12 +306,12 @@ async fn touch(s: &mut Session, request: &Value) -> Result<Value, Failure> {
     }
     .await;
     // The release always goes, twice (one can be dropped), even after a failed move.
-    let _ = send_touch(&mut hid, TOUCHSCREEN_STATE_RELEASE, x2, y2).await;
-    let _ = send_touch(&mut hid, TOUCHSCREEN_STATE_RELEASE, x2, y2).await;
+    let _ = send_touch(&mut hid, TOUCHSCREEN_STATE_RELEASE, end.0, end.1).await;
+    let _ = send_touch(&mut hid, TOUCHSCREEN_STATE_RELEASE, end.0, end.1).await;
     tokio::time::sleep(FLUSH).await;
     mark_used(s);
     result?;
-    Ok(json!({"sent": true}))
+    Ok(json!({"sent": true, "points": points.len(), "ms": end.2}))
 }
 
 async fn send_touch(hid: &mut Hid, state: u8, x: u16, y: u16) -> Result<(), Failure> {
@@ -435,7 +474,7 @@ async fn run(slot: &mut Option<Session>, request: Value) -> Result<Value, Failur
         let s = session(slot, &request, attempt > 0).await?;
         let result = match op.as_str() {
             "probe" => probe(s).await,
-            "tap" | "drag" | "touch" => touch(s, &request).await,
+            "tap" | "drag" | "touch" | "path" => touch(s, &request).await,
             "button" => button(s, &request).await,
             "type" => type_text(s, &request).await,
             "screenshot" => screenshot(s).await,
@@ -486,6 +525,18 @@ mod tests {
         assert!(coord(&json!({"x": -1}), "x").is_err());
         assert!(coord(&json!({"x": 70000}), "x").is_err());
         assert!(coord(&json!({}), "x").is_err());
+    }
+
+    #[test]
+    fn finger_paths() {
+        let tap = finger_path(&json!({"x": 100, "y": 200})).unwrap();
+        assert_eq!(tap, vec![(100, 200, 0), (100, 200, 60)]);
+        let drag = finger_path(&json!({"x": 0, "y": 0, "x2": 10, "y2": 20, "hold_ms": 100, "duration_ms": 300})).unwrap();
+        assert_eq!(drag, vec![(0, 0, 0), (0, 0, 100), (10, 20, 400)]);
+        let short = finger_path(&json!({"path": [{"x": 5, "y": 5, "t_ms": 0}, {"x": 5, "y": 5, "t_ms": 50}]})).unwrap();
+        assert_eq!(short[1].2, 60);
+        assert!(finger_path(&json!({"path": [{"x": 5, "y": 5, "t_ms": 10}, {"x": 6, "y": 6, "t_ms": 5}]})).is_err());
+        assert!(finger_path(&json!({"path": [{"x": 5, "y": 5, "t_ms": 0}]})).is_err());
     }
 
     #[test]

@@ -78,9 +78,10 @@ void poki_history_cancel(void);
 
 // Native control (native/launcher/src/control.rs): the phone drives itself through CoreDevice HID,
 // DVT screenshots and AppService on the launcher's own tunnel, with no XCTest session.
-// request_json: {"op": "probe" | "tap" | "drag" | "button" | "type" | "screenshot" | "launch" | "close",
+// request_json: {"op": "probe" | "tap" | "drag" | "path" | "button" | "type" | "screenshot" | "launch" | "close",
 //   "device_address": "10.7.0.1", "pairing_file": "...", "host_name": "Poki", ...}; tap/drag take x, y
-//   (and x2, y2, duration_ms, hold_ms) in 0..65535 of the upright screen; button takes "button"
+//   (and x2, y2, duration_ms, hold_ms) in 0..65535 of the upright screen; path takes "path":
+//   [{"x", "y", "t_ms"}, ...] (one finger); button takes "button"
 //   ("home", "lock", "volume_up", ...); type takes "text" (US keyboard); launch takes "bundle_id".
 // Events: exactly one {"event": "result", "ok": true, "value": {...}} or {"event": "result", "ok": false,
 // "error": "...", "fix": "...", "code": "..."}. Returns -1 when the request is unreadable, else 0.

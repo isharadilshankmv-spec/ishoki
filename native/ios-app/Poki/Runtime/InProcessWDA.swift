@@ -288,13 +288,33 @@ final class InProcessWDA: DirectAutomationTransport, @unchecked Sendable {
                 // `frequency`: characters a second for this burst (PokiCore's Humanize types a word at
                 // a time at an uneven pace); without one, the fixed 120 of before.
                 let speed = UInt(max(1, min(240, body?["frequency"]?.int ?? 120)))
+                if let sent = try self.nativeFirst("type", ["op": "type", "text": text, "key_ms": max(4, 500 / Int(speed))],
+                                                   timeout: 10 + Double(text.count) * 0.1) { return sent }
                 return try self.answer(self.native.type(text, typingSpeed: speed, timeout: 3 + Double(text.count) / Double(speed) + 0.02 * Double(text.count)))
             },
-            "POST /wda/homescreen": { [unowned self] _, _ in try self.done(self.native.press("home")) },
-            "POST /wda/lock": { [unowned self] _, _ in try self.done(self.native.press("lock")) },
-            "POST /wda/pressButton": { [unowned self] body, _ in try self.done(self.native.press(body?["name"]?.string ?? "")) },
-            "POST /wda/apps/launch": { [unowned self] body, _ in try self.done(self.native.app(try Self.bundle(body), action: "launch")) },
-            "POST /wda/apps/activate": { [unowned self] body, _ in try self.done(self.native.app(try Self.bundle(body), action: "activate")) },
+            "POST /wda/homescreen": { [unowned self] _, _ in
+                if let sent = try self.nativeFirst("home", ["op": "button", "button": "home"]) { return sent }
+                return try self.done(self.native.press("home"))
+            },
+            "POST /wda/lock": { [unowned self] _, _ in
+                if let sent = try self.nativeFirst("lock", ["op": "button", "button": "lock"]) { return sent }
+                return try self.done(self.native.press("lock"))
+            },
+            "POST /wda/pressButton": { [unowned self] body, _ in
+                let name = body?["name"]?.string ?? ""
+                if let button = Self.nativeButton(name), let sent = try self.nativeFirst("button \(button)", ["op": "button", "button": button]) { return sent }
+                return try self.done(self.native.press(name))
+            },
+            "POST /wda/apps/launch": { [unowned self] body, _ in
+                let bundle = try Self.bundle(body)
+                if let sent = try self.nativeFirst("launch", ["op": "launch", "bundle_id": bundle, "terminate_existing": true]) { return sent }
+                return try self.done(self.native.app(bundle, action: "launch"))
+            },
+            "POST /wda/apps/activate": { [unowned self] body, _ in
+                let bundle = try Self.bundle(body)
+                if let sent = try self.nativeFirst("activate", ["op": "launch", "bundle_id": bundle, "terminate_existing": false]) { return sent }
+                return try self.done(self.native.app(bundle, action: "activate"))
+            },
             "POST /wda/apps/terminate": { [unowned self] body, _ in try self.done(self.native.app(try Self.bundle(body), action: "terminate")) },
             // The clipboard is Poki's own to read and write here; WDA's wire form is base64 text.
             // Empty only when it is: no text while it holds something (an image, or a paste the owner
@@ -572,9 +592,39 @@ final class InProcessWDA: DirectAutomationTransport, @unchecked Sendable {
                 throw Refusal("invalid argument", "the gesture would leave the target pane; use points inside its screenshot")
             }
         }
+        // Native control (NativeControl.swift) when it is on: one finger, the full screen, portrait.
+        if NativeInput.on, other == nil, geometry.peer.isNull, !native.hasSelectedPane,
+           viewport.isNull || viewport == geometry.bounds, geometry.orientation == 1,
+           let path = NativeInput.path(fingers, screen: geometry.bounds.size),
+           let sent = try nativeFirst("touch", ["op": "path", "path": path], timeout: (fingers[0].last?.1 ?? 0) + 15) {
+            return sent
+        }
         let paths = fingers.map { $0.map { PKTouchPoint.at(CGPoint(x: $0.0.x + shift.x, y: $0.0.y + shift.y), offset: $0.1) } }
         let longest = fingers.compactMap { $0.last?.1 }.max() ?? 0
         return try answer(native.touch(paths, timeout: longest + 3, geometry: geometry))
+    }
+
+    /// Native control first (NativeInput): its answer when it sent, nil to send through XCTest (it is off,
+    /// or nothing reached the phone). A failure on the way is not sent again.
+    private func nativeFirst(_ what: String, _ request: [String: Any], timeout: TimeInterval = 20) throws -> JSON? {
+        guard NativeInput.on else { return nil }
+        let outcome = NativeInput.perform(request, timeout: timeout)
+        NativeInput.log(what, outcome)
+        switch outcome {
+        case .sent: return .null
+        case .fallBack: return nil
+        case .failed(let why): throw TransportError.other("sent, no confirmation: native control \(why)")
+        }
+    }
+
+    private static func nativeButton(_ name: String) -> String? {
+        switch name.lowercased().replacingOccurrences(of: "_", with: "") {
+        case "home": return "home"
+        case "lock", "power", "sleep": return "lock"
+        case "volumeup": return "volume_up"
+        case "volumedown": return "volume_down"
+        default: return nil
+        }
     }
 
     private static func point(_ body: JSON?, _ x: String, _ y: String) throws -> CGPoint {
