@@ -93,6 +93,34 @@ struct TalkHereIntent: AudioRecordingIntent, LiveActivityIntent {
     #endif
 }
 
+/// "Hey Siri, turn on Ishoki", and Talk on the Live Activity while Ishoki stands by (ActivityViews'
+/// TalkButton): the talk starts, hands-free (Settings › Voice Interaction); when it is already on, it
+/// stays on. Declared here, as TalkHereIntent is, so the widget extension can put it on a button. It
+/// runs in the app (LiveActivityIntent), where its `perform` is (Poki/Entry/TalkHereIntent.swift).
+struct TurnOnIshokiIntent: AudioRecordingIntent, LiveActivityIntent {
+    static let title = LocalizedStringResource("Turn On Ishoki", table: "Entry")
+    static let description = IntentDescription(
+        LocalizedStringResource("Ishoki starts listening, hands-free, also over music. Say goodbye or stop listening to end it.", table: "Entry"),
+        searchKeywords: [LocalizedStringResource("Talk", table: "Entry"), LocalizedStringResource("Microphone", table: "Entry")]
+    )
+    static let isDiscoverable = true
+    static let openAppWhenRun = false
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
+    // In the iOS 27 SDK (Xcode 27, Swift 6.4); an older Xcode builds without it.
+    #if compiler(>=6.4)
+    @available(iOS 27.0, *)
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    #endif
+
+    init() {}
+
+    #if !POKI_APP
+    func perform() async throws -> some IntentResult { .result() }
+    #endif
+}
+
 /// Keep saved shortcuts that reference the former foreground action working without offering a
 /// second action in the picker. The app opens before this intent runs.
 struct TalkToPokiIntent: AppIntent {

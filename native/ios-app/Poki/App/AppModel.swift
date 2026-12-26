@@ -21,6 +21,19 @@ final class AppModel {
     /// The relay Poki connects to: the address, while the relay is on.
     var activeRelay: RelayAddress? { relayEnabled ? relayAddress : nil }
 
+    /// Settings › Voice Interaction › Talk Button. On, the Live Activity stays while Ishoki stands by and
+    /// carries Talk; off, it shows only for work, talks and what needs the owner.
+    var showsTalkReady: Bool { _ = talkReadySetting; return ActivityController.keepsTalkReady }
+    func setShowsTalkReady(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: ActivityController.keepsTalkReadyKey)
+        talkReadySetting += 1
+        log.add("activity", on ? "Talk Button turned on: the Live Activity stays while Ishoki stands by, with Talk on it"
+                               : "Talk Button turned off: the Live Activity shows only for work and talks")
+        activity.idleSettingChanged()
+    }
+    /// Bumped so views reading `showsTalkReady` update.
+    private(set) var talkReadySetting = 0
+
     func setRelayEnabled(_ on: Bool) {
         guard on != relayEnabled, relayAddress != nil || !on else { return }
         relayEnabled = on

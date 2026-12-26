@@ -132,6 +132,12 @@ struct ActivityFace: Hashable {
     var caller: String?
     /// A talk with Poki is on: the card and the island carry End, which ends the talk (EndTalkIntent).
     var endsTalk = false
+    /// Ishoki stands by, or a run has just finished, and no talk is on: the card and the island carry
+    /// Talk, which starts one where you are, without opening Ishoki (TurnOnIshokiIntent). The owner,
+    /// Dec 26 2026: "when it's running can we please also have an option for me to turn it on".
+    var startsTalk = false
+    /// The card and the island carry a talk's button: End while one is on, Talk while Ishoki stands by.
+    var hasTalkButton: Bool { endsTalk || startsTalk }
     /// A talk with Poki is on: the expanded island draws the brand band along its lower edge.
     var talkGlow = false
 }
@@ -174,6 +180,12 @@ extension PokiState {
     /// Nothing to say: no work, nobody needed, no talk with Poki. Where something else already says
     /// Poki is on, the Live Activity steps aside then.
     var isQuiet: Bool { phase == .idle && voice == nil }
+
+    /// Standing by: Ready, and nothing else to say (not on its way up, not cut off, not just paired).
+    /// Ishoki's Live Activity carries Talk then (`ActivityFace.startsTalk`).
+    var isStandingBy: Bool {
+        isQuiet && headline != "Paired" && headline != "Needs loopback" && !Self.wakingStages.contains(headline)
+    }
 
     /// How long a finished run took: "Took 1:24". Never a count of steps, which an agent changes as
     /// it goes.
@@ -237,6 +249,22 @@ extension PokiState {
         // keeps them to itself.
         face.endsTalk = voice != nil && (phase == .idle || phase == .working) && !stale
         face.talkGlow = voice != nil && !stale
+        // Standing by, or a run has just finished, with no talk on: the card and the island carry Talk,
+        // as tall as during a talk so the button has its room. Standing by, the line under Ready says
+        // what the button is for; a finished run keeps its own lines (the island opens by itself when
+        // a run finishes, so Talk is there for the next request). Not after Stop: on the card Talk
+        // would stand where Stop was pressed a moment before.
+        if !stale, voice == nil {
+            if isStandingBy {
+                face.startsTalk = true
+                face.size = .working
+                face.subtitle = String(activity: "Tap Talk and say what you want.")
+                face.compact = .symbol("waveform", .accent)
+            } else if phase == .done {
+                face.startsTalk = true
+                face.size = .working
+            }
+        }
         face.shieldsTaps = !stale && !needsPokiInFront && ([.working, .approval, .deciding, .handoff].contains(phase) || voice != nil)
         if face.shieldsTaps, face.link == ActivityLink.chat { face.link = ActivityLink.activity }
         // A fresh event ("Started", "Denied") shows beside the app's name for a few seconds. An app

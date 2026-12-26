@@ -13,22 +13,10 @@ extension TalkHereIntent: IshokiTalkIntent {
     }
 }
 
-/// "Hey Siri, turn on Ishoki": the talk starts, hands-free (Settings › Voice Interaction); when it is
-/// already on, it stays on.
-struct TurnOnIshokiIntent: AudioRecordingIntent, LiveActivityIntent, IshokiTalkIntent {
-    static let title = LocalizedStringResource("Turn On Ishoki", table: "Entry")
-    static let description = IntentDescription(
-        LocalizedStringResource("Ishoki starts listening, hands-free, also over music. Say goodbye or stop listening to end it.", table: "Entry"),
-        searchKeywords: [LocalizedStringResource("Talk", table: "Entry"), LocalizedStringResource("Microphone", table: "Entry")]
-    )
-    static let isDiscoverable = true
-    static let openAppWhenRun = false
-    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
-    @available(iOS 26.0, *)
-    static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
-
-    init() {}
-
+/// "Hey Siri, turn on Ishoki", and Talk on the Live Activity while Ishoki stands by: the talk starts,
+/// hands-free (Settings › Voice Interaction); when it is already on, it stays on. The intent itself is
+/// in Shared/PokiEntry.swift, where the widget extension sees it.
+extension TurnOnIshokiIntent: IshokiTalkIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         try await startTalk(endingOne: false)

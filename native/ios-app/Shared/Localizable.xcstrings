@@ -401,6 +401,54 @@
         }
       }
     },
+    "Talk Button": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话按钮"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對話按鈕"
+          }
+        }
+      }
+    },
+    "Talk in Dynamic Island": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵动岛上的对话按钮"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動態島上的對話按鈕"
+          }
+        }
+      }
+    },
+    "Ishoki stays in the Dynamic Island and on the Lock Screen while it waits. Touch and hold it, then tap Talk: Ishoki starts listening in the app you are in. iOS takes it away after about 8 hours, and when Ishoki is closed; it comes back when you open Ishoki.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ishoki 等待时留在灵动岛和锁定屏幕上。按住它，再轻点“对话”：Ishoki 会在你正在用的 App 里开始聆听。约 8 小时后，或 Ishoki 关闭时，iOS 会把它收走；再打开 Ishoki 就会回来。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ishoki 等待時留在動態島和鎖定畫面上。按住它，再點一下「對話」：Ishoki 會在你正在用的 App 裡開始聆聽。約 8 小時後，或 Ishoki 關閉時，iOS 會把它收走；再打開 Ishoki 就會回來。"
+          }
+        }
+      }
+    },
     "Listen Over Music": {
       "localizations": {
         "zh-Hans": {

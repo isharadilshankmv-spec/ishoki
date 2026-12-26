@@ -71,6 +71,11 @@ enum ApprovalNotice {
 
     static func requestPermission() {
         Task { @MainActor in registerActions() }
+        #if DEBUG && targetEnvironment(simulator)
+        // A screenshot run (`-pokiScreen ...`) is not asked: iOS keeps the question on the screen after
+        // the app is closed, over every picture taken after it.
+        if UserDefaults.standard.string(forKey: "pokiScreen") != nil { return }
+        #endif
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             Task { @MainActor in AppLog.shared.add("notice", granted ? "notifications allowed" : "notifications not allowed") }
         }

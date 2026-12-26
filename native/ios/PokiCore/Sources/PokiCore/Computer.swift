@@ -3119,8 +3119,11 @@ final class Computer: @unchecked Sendable {
             aimLog.value = "same place, other words, \(Self.seconds(age)) s after the read"
             return .asRead
         }
-        guard let p = try? point(spec), let there = element(at: p, in: all), !there.fromPicture, there.key != meant.key else {
-            aimLog.value = "not where it was read \(Self.seconds(age)) s before, and nothing else is there: sent as given; keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"
+        let under = (try? point(spec)).flatMap { element(at: $0, in: all) }
+        guard let there = under, !there.fromPicture, there.key != meant.key else {
+            // Nothing to hold it for: the place is empty, or holds one like it (rows with the same button).
+            let what = under == nil ? "nothing is there" : under?.fromPicture == true ? "text read from the picture is there" : "one like it is there"
+            aimLog.value = "not where it was read \(Self.seconds(age)) s before (\(like.count) like it on the screen now), and \(what): sent as given; keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"
             return .asRead
         }
         aimLog.value = "held: another \(there.type) is where the \(meant.type) was read \(Self.seconds(age)) s before; keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"

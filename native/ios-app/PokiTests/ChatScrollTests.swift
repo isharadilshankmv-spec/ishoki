@@ -164,8 +164,10 @@ final class ChatScrollTests: XCTestCase {
         XCTAssertNil(Self.find(MarqueeScrollView.self, in: window), "A restored conversation must not mount the home shortcut rows")
 
         chat.newConversation()
-        settle { Self.find(MarqueeScrollView.self, in: window) != nil && Self.transcriptScroll(in: window) == nil }
-        XCTAssertNotNil(Self.find(MarqueeScrollView.self, in: window))
+        // Ishoki's home is the Talk page (TalkHome.swift, the owner's "Minimal, one big Talk button"): no
+        // suggestion rows there either. With the Talk page off, the home page's rows come back.
+        settle { (Self.find(MarqueeScrollView.self, in: window) != nil) == !TalkHome.on && Self.transcriptScroll(in: window) == nil }
+        XCTAssertEqual(Self.find(MarqueeScrollView.self, in: window) != nil, !TalkHome.on)
         XCTAssertNil(Self.transcriptScroll(in: window))
 
         chat.restore(saved)

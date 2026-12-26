@@ -210,6 +210,12 @@ jobs:
             shot chat "$look" -pokiScreen chat -pokiChat working
             shot session "$look" -pokiScreen session -pokiSample YES
             shot activity-approval "$look" -pokiScreen activity -pokiActivityState approval
+            # Standing by: the card and the island with Talk on them; the page the Talk button is on
+            # (-pokiScreen chat is the page before the first message; home opens the drawer); a talk on it.
+            shot activity-ready "$look" -pokiScreen activity -pokiActivityState ready
+            shot talk-home "$look" -pokiScreen chat
+            shot talk-home-listening "$look" -pokiScreen chat -pokiTalk talk -pokiTalkRehearsal 1 -pokiTalkHold listening
+            shot voice-settings "$look" -pokiScreen voiceSettings
           done
           xcrun simctl terminate "$UDID" "$BUNDLE" > /dev/null 2>&1 || true
           ls shots | wc -l
@@ -275,12 +281,17 @@ jobs:
           names = [c["name"] for c in chat.get("calls", [])]
           need(not chat.get("running", True), "the chat's task ended")
           need(names[:4] == ["report_plan", "do", "look", "finish_task"], f"the loop ran the scripted calls ({names})")
-          # One refusal is allowed: a read the cold simulator's accessibility server was not up for yet
-          # (kAXErrorServerNotFound), when the loop still went on to finish the task.
+          # Refusals are allowed only for reads the cold simulator's accessibility server was not up for
+          # yet (kAXErrorServerNotFound): the launch's own read, and the look right after it when the
+          # server takes longer still. On 25 and 26 Dec 2026 the look waited 4.5 to 6.4 s and got the
+          # tree in four runs, and was refused within 0.6 s in four others, on the same code. Each
+          # refused call has to be one of those reads, the loop must still finish the task, and a later
+          # read must work ("a screenshot reached the model" below).
           cold = [r for r in requests if "kAXErrorServerNotFound" in str(r.get("last_result", ""))]
           bad = [c for c in chat.get("calls", []) if not c["ok"]]
-          need(not bad or (len(bad) == 1 and cold and names[-1:] == ["finish_task"]),
-               f"every tool call succeeded{' (one read refused while the simulator started)' if bad else ''}")
+          need(not bad or (len(bad) <= 2 and len(cold) >= len(bad) and all(c["name"] in ("do", "look") for c in bad)
+                           and names[-1:] == ["finish_task"]),
+               f"every tool call succeeded{f' ({len(bad)} read(s) refused while the simulator started)' if bad else ''}")
           need(any("Settings is open" in r for r in chat.get("replies", [])), "the app answered in the chat")
           need(not chat.get("problems"), f"no problem notes ({chat.get('problems')})")
           need(steps.get("chat_saved", {}).get("saved") is True, "the chat was saved as a session")

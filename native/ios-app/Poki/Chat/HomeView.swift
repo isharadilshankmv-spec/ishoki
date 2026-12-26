@@ -274,6 +274,9 @@ struct ChatTopBar: View {
     /// Settings › Models, for the menu's Add Model.
     var openModel: () -> Void = {}
     var openCustomization: (() -> Void)? = nil
+    /// The picture and the name stand in the bar on the home page too (Ishoki's Talk page, whose middle
+    /// is the Talk button).
+    var headInBar = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Taps on New Conversation on the home page, for a light tap in the hand.
     @State private var homeTaps = 0
@@ -309,10 +312,10 @@ struct ChatTopBar: View {
                 }
             }
             .padding(.top, (sizes.avatar - sizes.button) / 2)
-            PokiHead(status: status, home: home, openModel: openModel, openDetails: openDetails,
+            PokiHead(status: status, home: home && !headInBar, openModel: openModel, openDetails: openDetails,
                      openCustomization: openCustomization)
-                .allowsHitTesting(!home)
-                .accessibilityHidden(home)
+                .allowsHitTesting(!home || headInBar)
+                .accessibilityHidden(home && !headInBar)
                 .padding(.horizontal, sizes.button + 12)
         }
         .glassGroup()
@@ -482,6 +485,9 @@ struct HomePage<Footer: View>: View {
     var writing = false
     var sessionStore: SessionStore = .shared
     var shortcutStore: HomeShortcutStore = .shared
+    /// Ishoki's page (TalkHome.swift): the big Talk button in place of the picture, the greeting and
+    /// the suggestions.
+    var talk: TalkHomeInput? = nil
     var pick: (String) -> Void
     @ViewBuilder var footer: () -> Footer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -524,16 +530,17 @@ struct HomePage<Footer: View>: View {
             }
         }
         .task(id: "\(sessionStore.sessions.count)|\(AppLocalization.language)|\(glassDeferred)") {
-            guard !glassDeferred else { return }
+            // The suggestions are not drawn on the Talk page: nothing to work out for them.
+            guard !glassDeferred, talk == nil else { return }
             shortcutStore.refreshInBackground(sessions: sessionStore.sessions, routines: { RoutineStore.shared.routines })
         }
         // The owner's habits and the recent tape, on this iPhone (at most every half hour).
         .task(id: glassDeferred) {
-            guard !glassDeferred else { return }
+            guard !glassDeferred, talk == nil else { return }
             await SensesSuggestions.shared.refresh()
         }
         .onChange(of: settingsOpen) { _, open in
-            if !open && !glassDeferred { Task { await SensesSuggestions.shared.refresh() } }
+            if !open && !glassDeferred && talk == nil { Task { await SensesSuggestions.shared.refresh() } }
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { page = $0 }
         // The menu, over the pill (the owner: it opened under the pill, on the message field). The
@@ -556,14 +563,19 @@ struct HomePage<Footer: View>: View {
     }
 
     private func content(inset: CGFloat, height: CGFloat, scrolls: Bool) -> some View {
-        let showPills = !writing && !editorTyping
+        let showPills = !writing && !editorTyping && talk == nil
         return VStack(spacing: 0) {
             VStack(spacing: 12) {
-                // Poki's picture, 16 points over the greeting (board 头像位置 丙); the chat draws it here.
-                Color.clear.frame(width: sizes.homeAvatar, height: sizes.homeAvatar)
-                    .picturePlace(.home)
-                    .padding(.bottom, 4)
-                HomeGreetingView(date: greetedAt)
+                if let talk {
+                    TalkHomeButton(input: talk, compact: writing)
+                        .padding(.bottom, 4)
+                } else {
+                    // Poki's picture, 16 points over the greeting (board 头像位置 丙); the chat draws it here.
+                    Color.clear.frame(width: sizes.homeAvatar, height: sizes.homeAvatar)
+                        .picturePlace(.home)
+                        .padding(.bottom, 4)
+                    HomeGreetingView(date: greetedAt)
+                }
                 footer()
             }
             .multilineTextAlignment(.center)
@@ -587,7 +599,7 @@ struct HomePage<Footer: View>: View {
         }
         .frame(maxWidth: .infinity, minHeight: height)
         .overlay(alignment: .bottom) {
-            if !scrolls {
+            if !scrolls, talk == nil {
                 // Keep MarqueeScrollViews mounted across keyboard open/dismiss on the regular
                 // portrait layout so dismissing the keyboard never rebuilds 24 pill views on frame 0.
                 pillsStack(visible: showPills)

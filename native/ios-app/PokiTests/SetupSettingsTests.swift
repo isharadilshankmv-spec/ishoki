@@ -85,8 +85,11 @@ final class SetupSettingsTests: XCTestCase {
         XCTAssertEqual(finished.subtitle, String(activity: "Return to Ishoki to continue."))
         XCTAssertNil(finished.event)
 
+        // Standing by, Ishoki's card carries Talk and says what it is for (TalkButtonActivityTests); the
+        // line before was "Runner on. Waiting for the agent."
         controller.update { $0.headline = "Waiting for agent" }
-        XCTAssertEqual(controller.state.face.subtitle, String(activity: "Runner on. Waiting for the agent."))
+        XCTAssertEqual(controller.state.face.subtitle, String(activity: "Tap Talk and say what you want."))
+        XCTAssertTrue(controller.state.face.startsTalk)
     }
 
     @MainActor

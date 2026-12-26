@@ -83,9 +83,11 @@ enum ActivityMetrics {
                   lock: 112, lockBear: 104, lockLeft: 122, lockBearInset: 4)
         case .working:
             // Before the run is in an app it has no line yet (the runner waking): the lower island.
-            Sizes(island: face.bottom.hasLine ? 136 : face.endsTalk ? (face.hasKicker ? 154 : 142) : 124,
+            // On the card, Talk under a line over the title (Done over what a run came to) and the
+            // line under it takes the taller card's height: 22 + 16 + 27 + 21 + 34 + 12 = 132 points.
+            Sizes(island: face.bottom.hasLine ? 136 : face.hasTalkButton ? (face.hasKicker ? 154 : 142) : 124,
                   islandBear: 96, islandLeft: 104,
-                  lock: face.bottom.hasLine ? 134 : 124, lockBear: 116, lockLeft: 122, lockBearInset: 4)
+                  lock: face.bottom.hasLine || face.startsTalk && face.hasKicker ? 134 : 124, lockBear: 116, lockLeft: 122, lockBearInset: 4)
         case .asking:
             // A two-line question as the title, or a Don’t Ask Again row, takes the island's full 160 points.
             Sizes(island: face.contentLines > 1 || face.offersStopAsking ? 160 : 150, islandBear: 128, islandLeft: 130,
@@ -342,14 +344,14 @@ struct IslandBottom: View {
         } else {
             let top: CGFloat = face.size == .tall ? 3 : 5
             // A capsule 14 up and 24 in clears the corner of the system's clip.
-            let bottom: CGFloat = switch face.size { case .low: 0; case .working: face.endsTalk ? 14 : 0; case .asking, .tall: 14 }
+            let bottom: CGFloat = switch face.size { case .low: 0; case .working: face.hasTalkButton ? 14 : 0; case .asking, .tall: 14 }
             VStack(alignment: .leading, spacing: 0) {
                 if hasKicker { Kicker(face: face, palette: palette).frame(height: 16).padding(.top, 1) }
                 Title(face: face, palette: palette).padding(.top, hasKicker ? 2 : top)
                 HStack(spacing: 6) {
                     // Over a button the island has room for one line under an event's word: two put the
                     // button under the system's clip (ESP-954). The word goes after a few seconds.
-                    Subtitle(face: face, palette: palette, most: hasKicker && (face.size == .tall || face.endsTalk) ? 1 : nil)
+                    Subtitle(face: face, palette: palette, most: hasKicker && (face.size == .tall || face.hasTalkButton) ? 1 : nil)
                     if face.badgePlace(.island) == .afterReason, let caller = face.caller { CallerBadge(name: caller, size: 18).frame(height: 16) }
                 }
                 .padding(.top, face.size == .tall ? 2 : 3)
@@ -725,7 +727,11 @@ private struct Control: View {
         let palette = theme.palette(surface)
         switch face.bottom {
         case .none:
-            if face.endsTalk { EndTalkButton(circle: false).transition(.opacity) }
+            if face.endsTalk {
+                EndTalkButton(circle: false).transition(.opacity)
+            } else if face.startsTalk {
+                TalkButton().transition(.opacity)
+            }
         case .progress(_, let stop):
             if surface == .lockScreen {
                 HStack(spacing: 8) {
@@ -998,6 +1004,26 @@ struct EndTalkButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(String(activity: "End talk")))
+    }
+}
+
+/// Talk while Ishoki stands by: starts a talk where you are, without opening Ishoki (TurnOnIshokiIntent,
+/// which runs in the app; on the Lock Screen iOS asks for Face ID first). A white capsule that says
+/// Talk, drawn as End is, with the talk's waveform in place of the struck microphone.
+struct TalkButton: View {
+    private let theme = ActivityTheme.current
+    var body: some View {
+        Button(intent: TurnOnIshokiIntent()) {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(hex: 0x111111))
+                Text(String(activity: "Talk")).font(theme.button).foregroundStyle(Color(hex: 0x111111))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: ActivityMetrics.stopCapsule)
+            .background(.white, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(String(activity: "Talk with Poki")))
     }
 }
 

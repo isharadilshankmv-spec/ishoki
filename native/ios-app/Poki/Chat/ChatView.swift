@@ -79,8 +79,20 @@ struct ChatView: View {
     /// No message of yours yet: the page is the bear and what you could ask, not a transcript.
     private var isGreeting: Bool {
         if Self.containsSearchEntry(chat.entries, id: searchJump?.entryID ?? revealedSearchEntryID) { return false }
-        guard !chat.running, !voice.isOn, voice.lines.isEmpty else { return false }
+        // Ishoki's Talk page stays while a talk starts and listens: its button shows the talk until the
+        // first words, then the conversation takes the page as before.
+        guard !chat.running, TalkHome.on || !voice.isOn, voice.lines.isEmpty else { return false }
         return !chat.entries.contains(where: Self.isContent)
+    }
+
+    /// What the Talk page's button draws and does (TalkHome.swift).
+    private var talkHome: TalkHomeInput? {
+        guard TalkHome.on else { return nil }
+        let doing = ActivityWords.label(model.activityText)
+        let caption = voice.fastVoiceLiveCaption ?? (voice.talkState == .acting ? doing : nil)
+        return TalkHomeInput(state: voice.talkState, caption: caption,
+                             start: { writing = false; adding = false; openVoice() },
+                             end: { voice.stop() })
     }
 
     /// Anything but the time and Poki's own opening lines.
@@ -177,6 +189,7 @@ struct ChatView: View {
                 .transition(.identity)
             } else {
                 HomePage(writing: writing || composerSettingsPresented, sessionStore: sessionStore, shortcutStore: shortcutStore,
+                         talk: talkHome,
                          pick: { model.prepareForTask(); chat.setDraftActivity(true); draft.wrappedValue = $0; writing = true }) {
                     if let update { UpdatePill(version: update, open: openUpdates) }
                     if let hint = homeHint {
@@ -196,7 +209,7 @@ struct ChatView: View {
             if !bare {
                 ChatTopBar(status: status, home: home, busy: busy, openThreads: openThreads,
                            newConversation: { if home { restarts += 1 } else { chat.newConversation() } },
-                           openDetails: tapPoki, openModel: openModel, openCustomization: nil)
+                           openDetails: tapPoki, openModel: openModel, openCustomization: nil, headInBar: TalkHome.on)
                     .logStartupAppearance(.topBar)
             }
         }
@@ -247,7 +260,7 @@ struct ChatView: View {
         .overlayPreferenceValue(PicturePlaceKey.self) { anchors in
             GeometryReader { proxy in
                 if !bare {
-                    PokiFlight(status: status, home: home, writing: writing, places: anchors.mapValues { proxy[$0] }, pokes: pokes,
+                    PokiFlight(status: status, home: home && !TalkHome.on, writing: writing, places: anchors.mapValues { proxy[$0] }, pokes: pokes,
                                tap: tapPoki, openModel: openModel, openCustomization: openCustomization)
                 }
             }

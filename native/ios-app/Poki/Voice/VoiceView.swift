@@ -59,6 +59,7 @@ struct VoiceView: View {
                     }
                 }
                 handsFreeSettings
+                talkButtonSettings
                 preferences
             }
             .padding(.horizontal, 16)
@@ -167,6 +168,23 @@ struct VoiceView: View {
         .buttonStyle(PressedDimStyle())
         .disabled(route == nil)
         .accessibilityIdentifier("voice.speaker")
+    }
+
+    /// Talk on the Live Activity while Ishoki stands by (ActivityController.keepsTalkReady).
+    private var talkButtonSettings: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            group("Talk Button") {
+                Toggle(isOn: Binding(get: { app.showsTalkReady }, set: { app.setShowsTalkReady($0) })) {
+                    SettingsLabel("Talk in Dynamic Island", systemImage: "platter.filled.top.iphone")
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .accessibilityIdentifier("voice.talkButton")
+            }
+            Text("Ishoki stays in the Dynamic Island and on the Lock Screen while it waits. Touch and hold it, then tap Talk: Ishoki starts listening in the app you are in. iOS takes it away after about 8 hours, and when Ishoki is closed; it comes back when you open Ishoki.")
+                .font(.allo(.footnote))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+        }
     }
 
     /// Hands-free talk and listening over music (VoiceHandsFree). They apply from the next talk.

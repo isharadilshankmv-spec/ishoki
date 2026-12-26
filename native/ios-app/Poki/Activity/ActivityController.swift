@@ -95,12 +95,22 @@ final class ActivityController {
 
     var enabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
-    /// True when the owner turned Ready off: no idle Live Activity. It starts when work begins while
-    /// Poki is in front, and goes when the run has folded.
-    /// No Ready Live Activity while Poki waits for work (the owner, Nov 21 2026: Show Ready is gone).
-    var hidesWhenIdle: () -> Bool = { true }
-    /// Ready is off unless the owner turned it on in Settings › Connection: no Live Activity while
-    /// nothing happens.
+    /// True while no idle Live Activity is wanted: it starts when work begins while Poki is in front,
+    /// and goes when the run has folded. Upstream took its Show Ready switch away (Nov 21 2026) and
+    /// hides it always. Ishoki has a switch of its own, Settings › Voice Interaction › Talk Button,
+    /// on unless turned off: standing by, the Live Activity stays in the Dynamic Island and on the
+    /// Lock Screen and carries Talk (`ActivityFace.startsTalk`), so a talk starts from any app (the
+    /// owner, Dec 26 2026: "when it's running can we please also have an option for me to turn it on").
+    var hidesWhenIdle: () -> Bool = { !ActivityController.keepsTalkReady }
+    nonisolated static let keepsTalkReadyKey = "ishoki.liveActivity.keepsTalkReady"
+    nonisolated static var keepsTalkReady: Bool {
+        keepsTalkReadyUnderTest ?? (UserDefaults.standard.object(forKey: keepsTalkReadyKey) as? Bool ?? true)
+    }
+    /// Unit tests run without the idle Live Activity, as they were written, unless a test sets this.
+    /// A test run is told by its environment, never by XCTest's classes being loaded: on the phone
+    /// Ishoki loads XCTest's own frameworks for its automation.
+    nonisolated(unsafe) static var keepsTalkReadyUnderTest: Bool? =
+        ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil ? false : nil
     /// Poki is in front: iOS starts a Live Activity only then.
     var canStart: () -> Bool = { true }
     /// The device name `start` was last asked with: the activity is wanted, shown or not.
@@ -312,6 +322,16 @@ final class ActivityController {
     /// Nothing is happening and Ready is not wanted. A pop-up still on the activity (Paired, a
     /// pairing code) stays until it clears.
     private var hidesNow: Bool { activity != nil && state.isQuiet && state.event == nil && hidesWhenIdle() }
+
+    /// The Talk Button switch was turned on or off in Settings (Ishoki is in front, so a Live Activity
+    /// can start).
+    func idleSettingChanged() {
+        if hidesNow {
+            hide()
+        } else if activity == nil, let wanted, !hidesWhenIdle() {
+            start(deviceName: wanted)
+        }
+    }
 
     /// Takes the activity off the screen but keeps it wanted: the next work brings it back.
     private func hide() {
