@@ -36,8 +36,11 @@ enum VoiceHandsFree {
     /// ends the talk nor keeps its microphone from coming back. A call, Siri or an alarm still takes it.
     static func liveListensOverMusic() -> Bool { liveOverMusicUnderTest ?? listensOverMusic() }
 
-    /// Unit tests check the giving-way (the switch off) unless a test sets this to true.
-    nonisolated(unsafe) static var liveOverMusicUnderTest: Bool? = NSClassFromString("XCTestCase") != nil ? false : nil
+    /// Unit tests check the giving-way (the switch off) unless a test sets this to true. A test run is
+    /// told by its environment, as elsewhere in the app, never by XCTest's classes being loaded: on the
+    /// phone Ishoki loads XCTest's own frameworks for its automation, and the class would be there.
+    nonisolated(unsafe) static var liveOverMusicUnderTest: Bool? =
+        ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil ? false : nil
 
     /// The session's options for a live talk: mixable over music, or the earlier ones.
     static var liveOptions: AVAudioSession.CategoryOptions {
