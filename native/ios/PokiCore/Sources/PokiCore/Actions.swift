@@ -469,7 +469,25 @@ extension Computer {
             }
             if fastVoiceDirect { return ("type", "type (\(via))") }
             // What the field holds now, so the model sees at once whether the text arrived whole.
-            let reads = await fieldValue(target: target, holding: text, timeout: min(1.5, max(0.3, until - now() - 0.2)), recordTree: true)
+            var seen = await fieldOnScreen(target: target, holding: text, timeout: min(1.5, max(0.3, until - now() - 0.2)), recordTree: true)
+            // The keyboard was up for the typing and is not on the screen read after it. What the
+            // phone's log and the owner's words fit (`Computer.aimedNow`; not seen directly): it is away
+            // for a moment around typed text and comes back, and a page read meanwhile has what stands
+            // over the keyboard (Messages' Send button) at the foot of the screen, where the keyboard's
+            // dictation key then is. The read the model gets waits for the keyboard, up to
+            // `keyboardReturn`. Text that ends a line submits its field, and the keyboard goes with it
+            // for good.
+            if focused, via == "typed", seen.came, !seen.keyboard, !text.contains(where: \.isNewline) {
+                let waitUntil = min(now() + Self.keyboardReturn, until - 0.8)
+                while now() < waitUntil {
+                    await sleep(seconds: 0.15)
+                    let next = await fieldOnScreen(target: target, holding: text, timeout: max(0.3, min(1, waitUntil - now())), recordTree: true)
+                    guard next.came else { break }
+                    seen = next
+                    if next.keyboard { break }
+                }
+            }
+            let reads = seen.field.map { $0.value ?? "" }
             let readBack = reads.map { hidden ? "; the field now holds \($0.count) characters" : "; the field now reads \"\($0.count > 200 ? String($0.prefix(190)) + "…" : $0)\"" }
                 ?? "; the field could not be read back (no focused field answered in time), so check the elements or the picture"
             if let ref = action["ref"]?.int { typedInto = (ref, text) }
@@ -878,6 +896,9 @@ extension Computer {
             overhead = i == 0 ? max(0, took) : max(overhead, took)
         }
     }
+
+    /// How long the read after typed text waits for a keyboard that dropped away while it was typed.
+    static let keyboardReturn = 2.0
 
     /// At most this many key calls for one text when it goes in bursts.
     static let maxBursts = 4

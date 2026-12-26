@@ -223,6 +223,9 @@ final class Computer: @unchecked Sendable {
     /// The latest failed step's error, worded for the app log: what the field held is named by case
     /// only (see recoverType). Core takes it after each call.
     let failureLog = LockedBox<String?>(nil)
+    /// A press that went to where its element had moved to since the read (`aimedNow`), for the app
+    /// log: how far and after how long, never what the element says. Core takes it after each call.
+    let aimLog = LockedBox<String?>(nil)
     /// When `lastPNG` was taken (it stands in, marked stale, when a read gives no picture at all).
     var lastPNGAt: Double?
     var lastPNGWallAt: Date?
@@ -2834,8 +2837,25 @@ final class Computer: @unchecked Sendable {
         // Screen known immediately before the action recorded in `changed`.
         var beforeChanged: [Element]?
         defer { if let line = logError ?? error { failureLog.value = line } }
-        for (i, action) in actions.enumerated() {
+        for (i, given) in actions.enumerated() {
             let index = offset + i
+            var action = given
+            // The first press of a do is aimed at a read made a moment ago: where its element is now.
+            var aimNote = ""
+            if i == 0, !moved, !fastVoiceDirect, !skipStillWait {
+                switch await aimedNow(action, approved: approved[index] ?? [], until: until - config.readTimeout - 0.5) {
+                case .asRead:
+                    break
+                case .moved(let note, let fresh, let aimed):
+                    aimNote = note
+                    knownScreen = fresh
+                    if let aimed { action = aimed }
+                case .held(let why):
+                    did.append("\(action.serialized()) (not_sent)")
+                    error = "action \(index + 1) was not sent: \(why)\(i + 1 < actions.count ? "; the actions after it were not sent" : "")"
+                }
+                if error != nil { break }
+            }
             let check = moved && !fastVoiceDirect
                 ? await pressNow(action, after: changed, before: beforeChanged, approved: approved[index] ?? [], until: until - config.readTimeout - 0.5)
                 : (problem: nil, backTarget: nil, fresh: nil)
@@ -2885,7 +2905,7 @@ final class Computer: @unchecked Sendable {
                         knownScreen = nil
                     }
                 }
-                did.append("\(text) (sent, \(Int(((now() - began) * 1000).rounded())) ms)")
+                did.append("\(text)\(aimNote) (sent, \(Int(((now() - began) * 1000).rounded())) ms)")
             } catch is CancellationError {
                 did.append("\(action.serialized()) (unknown: cancelled)")
                 error = "cancelled at action \(index + 1)"
@@ -2960,6 +2980,168 @@ final class Computer: @unchecked Sendable {
         return (did, error, lastKind, replayedSkills, beforeChanged, firstConfirmedInputUptime.value)
     }
 
+    /// How long a read's frames are trusted for a press with no look in between.
+    static let aimTrust = 1.0
+
+    /// A read that took longer than this is not made once more before a press to see where its
+    /// element is (`aimedNow`): the check would cost the press more than it is likely to save.
+    static let aimReadLimit = 0.8
+
+    enum Aim {
+        /// Where it was read, or nothing can be said about it: the press goes as it was given.
+        case asRead
+        /// It is somewhere else now: the press goes there. `note` for the answer, `fresh` the screen it
+        /// was found on, `action` the press with its point moved when it was given as a point.
+        case moved(note: String, fresh: [Element], action: JSON?)
+        /// Something else is where it was: nothing is sent.
+        case held(String)
+    }
+
+    static func sameFrame(_ a: Rect, _ b: Rect, tolerance: Double = 1.5) -> Bool {
+        abs(a.x - b.x) <= tolerance && abs(a.y - b.y) <= tolerance && abs(a.width - b.width) <= tolerance && abs(a.height - b.height) <= tolerance
+    }
+
+    /// Where the element a do's first press is aimed at is now. The press is aimed at a read made a
+    /// moment ago, and the screen can move in that moment with nothing sent to it (the owner, Dec 26
+    /// 2026: "whenever I get it to send a message ... accidentally presses on the mic button ... of the
+    /// Apple keyboard". The phone's log, twice: Type, then about 3 s later a "Tap Send" from the read
+    /// that followed the typing, half a second into which another app took the microphone, then a
+    /// second "Tap Send" from a fresh read. The log does not hold what the first tap landed on. What
+    /// fits it and the owner's words: the read after the typing had the Send button at the foot of the
+    /// screen with no keyboard, the keyboard was over that place by the time of the tap, and its
+    /// dictation key, which stands in that corner, took the tap. The app log now says what this check
+    /// found for each press it looked at, `aimLog`). A read older than `aimTrust` is checked with one
+    /// tree read before the press:
+    /// - what was aimed at is where it was read: nothing changes;
+    /// - it is somewhere else, and nothing else on the screen has its type and words: the press goes to
+    ///   where it is now (once two reads in a row agree on it), and the answer says so; where it is
+    ///   now is judged by the owner's rules first, as a press on a screen an earlier action changed is;
+    /// - it stands where it was and the keyboard came up over it: nothing is sent, and the answer says
+    ///   what to do about the keyboard, as `pressNow`'s does;
+    /// - its words changed where it stands and are nowhere else (a countdown, Play become Pause): as
+    ///   before, or a control whose words run on could never be pressed;
+    /// - something else is where it was, and it is gone or cannot be told apart from others like it:
+    ///   nothing is sent, and the model chooses from the screen read after.
+    /// A tree that could not be read, another app in front, or nothing known about the place leaves
+    /// the press as it was given: what is in front is the business of the checks before this one. So
+    /// does a screen whose last read took longer than `aimReadLimit`. Fast Voice's presses and its
+    /// streamed ones (`skipStillWait`) keep their own checks and do not come here.
+    func aimedNow(_ given: JSON, approved: Set<String> = [], until: Double) async -> Aim {
+        guard let kind = ActionKind(given), selectedPane == nil, let screen = size,
+              let readAt = lastTreeAt, now() - readAt >= Self.aimTrust else { return .asRead }
+        let spec: JSON?
+        switch kind {
+        case .tap, .longPress: spec = given[kind.rawValue]
+        case .type: spec = given["ref"]
+        default: spec = nil
+        }
+        guard let spec, let meant = target(spec), !meant.fromPicture else { return .asRead }
+        let age = now() - readAt
+        // A screen that takes long to read (a long page, a huge list) is not read once more for this.
+        if let took = lastTreeDuration, took > Self.aimReadLimit {
+            aimLog.value = "not checked \(Self.seconds(age)) s after the read: that read took \(Self.seconds(took)) s"
+            return .asRead
+        }
+        let budget = min(1.5, until - now() - 0.5)
+        guard budget >= 0.3,
+              let first = try? await runner.tree(timeout: budget, format: config.treeFormat, countsAsMiss: false) else { return .asRead }
+        func sameApp(_ front: Foreground) -> Bool {
+            guard let now = front.bundleID, let read = lastForeground?.bundleID else { return true }
+            return now == read && front.pokiPane == lastForeground?.pokiPane
+        }
+        guard sameApp(first.foreground) else { return .asRead }
+        // Where it was read, and not under a keyboard that came up since.
+        func inPlace(_ all: [Element]) -> Bool {
+            let layout = Layout(all: all, screen: screen)
+            return all.contains { !$0.fromPicture && $0.key == meant.key && Self.sameFrame($0.frame, meant.frame) && !layout.isOccludedByKeyboard($0) }
+        }
+        func keyboard(_ elements: [Element]) -> String {
+            elements.contains { $0.type == "Keyboard" } || Layout(all: elements, screen: screen).hasActiveKeyboard ? "up" : "down"
+        }
+        func name(_ e: Element) -> String { "\(e.type) \"\(e.text.prefix(40))\"" }
+        if inPlace(first.elements) {
+            aimLog.value = "in place \(Self.seconds(age)) s after the read; keyboard \(keyboard(lastAll)) at the read, \(keyboard(first.elements)) now"
+            return .asRead
+        }
+        // It is not where it was read: where it comes to rest (a keyboard takes a third of a second).
+        guard let settled = await settledRead(until: min(until - 0.3, now() + Self.settleWindow), initial: (first.elements, first.foreground)),
+              sameApp(settled.foreground) else { return .asRead }
+        let all = settled.all
+        if inPlace(all) {
+            aimLog.value = "in place once the screen was at rest, \(Self.seconds(age)) s after the read; keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"
+            return .asRead
+        }
+        // The ones like it that can be touched: on the screen, and not under the keyboard.
+        let screenRect = Rect(x: 0, y: 0, width: screen.width, height: screen.height)
+        let freshLayout = Layout(all: all, screen: screen)
+        let like = all.filter { !$0.fromPicture && $0.key == meant.key && $0.frame.intersection(screenRect).area >= 4 && !freshLayout.isOccludedByKeyboard($0) }
+        if like.count == 1, !meant.text.isEmpty {
+            let found = like[0]
+            let dx = found.frame.x - meant.frame.x, dy = found.frame.y - meant.frame.y
+            let note = " (it had moved \(Int(hypot(dx, dy).rounded())) points since the read \(Self.seconds(age)) s before: touched where it is now)"
+            var aimed: JSON?
+            if spec.int == nil, spec["ref"]?.int == nil, let p = try? point(spec), var fields = given.object {
+                // A point keeps its place inside the element.
+                fields[kind == .type ? "ref" : kind.rawValue] = .array([.number((p.x + dx).rounded()), .number((p.y + dy).rounded())])
+                aimed = .object(fields)
+            }
+            // The numbers follow their elements onto this screen; one that cannot be found again loses
+            // its number, so a later press on it in this do is refused as unread.
+            var byKey: [String: [Element]] = [:]
+            for e in all where !e.fromPicture { byKey[e.key, default: []].append(e) }
+            var kept: [(ref: Int, element: Element)] = []
+            for (ref, e) in listed where !e.fromPicture {
+                let same = byKey[e.key] ?? []
+                if let still = same.first(where: { Self.sameFrame($0.frame, e.frame) }) { kept.append((ref, still)) }
+                else if same.count == 1, !e.text.isEmpty { kept.append((ref, same[0])) }
+            }
+            let keyboards = "keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"
+            listed = kept
+            refs = [:]
+            for (ref, e) in kept { refs[ref] = e }
+            lastAll = all
+            // What it is among now is judged as a press on a screen an earlier action changed is.
+            if config.rules.enabled, let reason = unapprovedReason(kind, aimed ?? given, on: (all, settled.foreground), screen: screen, approved: approved) {
+                aimLog.value = "held: moved \(Int(hypot(dx, dy).rounded())) pt since the read \(Self.seconds(age)) s before, and needs the owner's approval there; \(keyboards)"
+                return .held("the screen changed since it was read \(Self.seconds(age)) s ago, with nothing sent, and where \(name(meant)) is now it needs the owner's approval (\(reason)). Choose the actions from the fresh screen below and send them in a new do")
+            }
+            aimLog.value = "re-aimed \(Int(hypot(dx, dy).rounded())) pt (dx \(Int(dx.rounded())), dy \(Int(dy.rounded()))) \(Self.seconds(age)) s after the read; \(keyboards)"
+            return .moved(note: note, fresh: all, action: aimed)
+        }
+        // It stands where it was, and the keyboard came up over it (a page that does not make room for
+        // its keyboard): a touch there would press a key.
+        if like.isEmpty, all.contains(where: { !$0.fromPicture && $0.key == meant.key && Self.sameFrame($0.frame, meant.frame) }) {
+            aimLog.value = "held: the keyboard is over it \(Self.seconds(age)) s after the read"
+            return .held("the keyboard came up since the screen was read \(Self.seconds(age)) s ago, with nothing sent, and it is over \(name(meant)) now. Use {key: \"return\"} to submit, tap a keyboard key, or dismiss the keyboard first")
+        }
+        // Its words changed where it stands, and are nowhere else on the screen: the same control.
+        if like.isEmpty, all.contains(where: { !$0.fromPicture && $0.type == meant.type && Self.sameFrame($0.frame, meant.frame) && !freshLayout.isOccludedByKeyboard($0) }) {
+            aimLog.value = "same place, other words, \(Self.seconds(age)) s after the read"
+            return .asRead
+        }
+        guard let p = try? point(spec), let there = element(at: p, in: all), !there.fromPicture, there.key != meant.key else {
+            aimLog.value = "not where it was read \(Self.seconds(age)) s before, and nothing else is there: sent as given; keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"
+            return .asRead
+        }
+        aimLog.value = "held: another \(there.type) is where the \(meant.type) was read \(Self.seconds(age)) s before; keyboard \(keyboard(lastAll)) at the read, \(keyboard(all)) now"
+        return .held("the screen changed since it was read \(Self.seconds(age)) s ago, with nothing sent: it was aimed at \(name(meant)), and \(name(there)) is there now. Choose the actions from the fresh screen below and send them in a new do")
+    }
+
+    /// The owner's rule a press needs on the screen as it is now and was not approved for (the one
+    /// that asks whatever the owner chose first); nil when it needs none.
+    func unapprovedReason(_ kind: ActionKind, _ action: JSON, on elements: (all: [Element], foreground: Foreground), screen: ScreenSize, approved: Set<String>, backTarget: BackTarget? = nil) -> String? {
+        let rules = config.rules
+        let scan = SensitiveScan(front: elements.foreground, secureOnScreen: false, elements: listable(elements.all, screen), allElements: elements.all)
+        let mandatory = rules.asked(.off)
+        var unapprovedReasons: [(reason: String, mandatory: Bool)] = []
+        for press in presses(kind, action, scan, unread: false, backTarget: backTarget) {
+            guard let reason = rules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll), !approved.contains(reason) else { continue }
+            let isMandatory = mandatory.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll) != nil
+            unapprovedReasons.append((reason, isMandatory))
+        }
+        return (unapprovedReasons.first(where: \.mandatory) ?? unapprovedReasons.first)?.reason
+    }
+
     /// Why an action that presses the screen is held back on the screen as it is now, after an action
     /// before it in the same do may have changed it: what lies where it will touch is read again and
     /// judged as the latest read was, so a Delete that came where Back was is not tapped. A press the
@@ -2992,16 +3174,8 @@ final class Computer: @unchecked Sendable {
         }
         skillStepApp = elements.foreground.bundleID
         let backTarget = kind == .back ? BackTarget(in: elements.all) : nil
-        let scan = SensitiveScan(front: elements.foreground, secureOnScreen: false, elements: listable(elements.all, screen), allElements: elements.all)
-        let mandatory = rules.asked(.off)
-        var unapprovedReasons: [(reason: String, mandatory: Bool)] = []
-        for press in presses(kind, action, scan, unread: false, backTarget: backTarget) {
-            guard let reason = rules.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll), !approved.contains(reason) else { continue }
-            let isMandatory = mandatory.reason(touching: press.element, typing: false, app: press.judged == .stroke ? nil : scan.front, secureOnScreen: false, in: scan.allElements ?? lastAll) != nil
-            unapprovedReasons.append((reason, isMandatory))
-        }
-        if let top = unapprovedReasons.first(where: \.mandatory) ?? unapprovedReasons.first {
-            return ("the action before it may have changed the screen, and where it touches now it needs the owner's approval (\(top.reason)). Choose the remaining actions from the fresh screen below and send them in a new do", nil, elements.all)
+        if let reason = unapprovedReason(kind, action, on: elements, screen: screen, approved: approved, backTarget: backTarget) {
+            return ("the action before it may have changed the screen, and where it touches now it needs the owner's approval (\(reason)). Choose the remaining actions from the fresh screen below and send them in a new do", nil, elements.all)
         }
         if let moved = movedUnder(kind, action, fresh: elements.all, screen: screen) {
             if moved.coveredByKeyboard {

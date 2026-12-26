@@ -1059,6 +1059,7 @@ public final class PokiCore: @unchecked Sendable {
             + (local ? Computer.authorizationWait : 0)
         var output: ToolResult
         computer.failureLog.value = nil
+        computer.aimLog.value = nil
         let pictureChoice = args["picture"]
         let wantPicture = pictureChoice != .bool(false)
         let fullPicture = pictureChoice == .string("full")
@@ -1130,6 +1131,10 @@ public final class PokiCore: @unchecked Sendable {
                 text = text.replacingOccurrences(of: typed, with: "…")
             }
             errorLine = String(text.prefix(300))
+        }
+        // A press that went to where its element had moved to (Computer.aimedNow), for the same log.
+        if let aim = computer.aimLog.value {
+            errorLine = [errorLine, "aim: \(aim)"].compactMap { $0 }.joined(separator: " · ")
         }
         if !fastVoiceDirect {
             emit(.toolFinished(activity, output.isError ? .failed(line) : .done(line), ToolFacts(app: output.observedApp, thumbnail: thumbnail, error: errorLine)))
