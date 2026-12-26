@@ -224,4 +224,42 @@ final class VoiceHandsFreeTests: XCTestCase {
         // A call, Siri or an alarm takes the microphone away: that still ends it.
         XCTAssertFalse(VoiceModel.listensOn(over: .interruptionBegan(reason: nil), dictationOverMusic: true))
     }
+
+    func testTheLiveTalkListensOverMusicWhenTheSwitchIsOn() {
+        let saved = VoiceHandsFree.liveOverMusicUnderTest
+        defer { VoiceHandsFree.liveOverMusicUnderTest = saved }
+        // Tests check the giving-way unless they ask for the other.
+        XCTAssertEqual(saved, false)
+        XCTAssertFalse(VoiceHandsFree.liveListensOverMusic())
+        XCTAssertFalse(VoiceHandsFree.liveOptions.contains(.mixWithOthers))
+
+        VoiceHandsFree.liveOverMusicUnderTest = true
+        XCTAssertTrue(VoiceHandsFree.liveListensOverMusic())
+        XCTAssertTrue(VoiceHandsFree.liveOptions.contains(.mixWithOthers), "YouTube or Apple Music goes on and does not stop the talk")
+        XCTAssertTrue(VoiceHandsFree.liveOptions.contains(.allowBluetoothHFP))
+
+        // On the phone (no test override) it follows the owner's Listen Over Music switch, on by default.
+        VoiceHandsFree.liveOverMusicUnderTest = nil
+        XCTAssertEqual(VoiceHandsFree.liveListensOverMusic(), VoiceHandsFree.listensOverMusic())
+    }
+
+    func testOtherAudioStartingDoesNotEndALiveTalkThatListensOverMusic() {
+        XCTAssertTrue(VoiceModel.listensOn(over: .secondaryAudioSilencedBegan, dictationOverMusic: nil, liveOverMusic: true))
+        XCTAssertFalse(VoiceModel.listensOn(over: .secondaryAudioSilencedBegan, dictationOverMusic: nil, liveOverMusic: false))
+        // A phone call takes the microphone away: that still ends or pauses it.
+        XCTAssertFalse(VoiceModel.listensOn(over: .interruptionBegan(reason: nil), dictationOverMusic: nil, liveOverMusic: true))
+    }
+
+    @MainActor
+    func testTheLiveSessionMixesWithOtherAudioWhenListeningOverMusic() throws {
+        let saved = VoiceHandsFree.liveOverMusicUnderTest
+        defer { VoiceHandsFree.liveOverMusicUnderTest = saved }
+        VoiceHandsFree.liveOverMusicUnderTest = true
+        let audio = AVAudioSession.sharedInstance()
+        try VoiceSocketLink.configureMicrophoneAudioSession(audio, deactivateFirst: true)
+        defer { try? audio.setActive(false) }
+        XCTAssertEqual(audio.category, .playAndRecord)
+        XCTAssertEqual(audio.mode, .voiceChat)
+        XCTAssertTrue(audio.categoryOptions.contains(.mixWithOthers), "the Gemini talk's session must not stop, or be stopped by, other apps' audio")
+    }
 }

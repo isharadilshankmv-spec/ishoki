@@ -735,7 +735,8 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
         self.connectTimeout = connectTimeout
         self.notificationCenter = notificationCenter
         self.isInBackground = isInBackground
-        self.isExternalAudioActive = isExternalAudioActive
+        // Listening over music, other apps' audio is no reason to hold the microphone back.
+        self.isExternalAudioActive = { !VoiceHandsFree.liveListensOverMusic() && isExternalAudioActive() }
         self.playbackWatchdogGrace = playbackWatchdogGrace
         self.onEvent = onEvent
         self.onClosed = onClosed
@@ -1117,7 +1118,7 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
         if deactivateFirst {
             try? audio.setActive(false, options: .notifyOthersOnDeactivation)
         }
-        try audio.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try audio.setCategory(.playAndRecord, mode: .voiceChat, options: VoiceHandsFree.liveOptions)
         try audio.setActive(true)
         try? audio.setPreferredInputNumberOfChannels(1)
     }
@@ -1141,7 +1142,7 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
             try input.setVoiceProcessingEnabled(true)
             #endif
         } else {
-            try audio.setCategory(.playback, mode: .default)
+            try audio.setCategory(.playback, mode: .default, options: VoiceHandsFree.liveListensOverMusic() ? [.mixWithOthers] : [])
             try audio.setActive(true)
         }
         audioStarted = true
@@ -1342,6 +1343,10 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
               let type = AVAudioSession.SilenceSecondaryAudioHintType(rawValue: raw) else { return }
         switch type {
         case .begin:
+            if VoiceHandsFree.liveListensOverMusic() {
+                VoiceAudioSessionLog.logSecondaryAudioHint(source: "voice-socket", began: true, action: "listen_on_over_music")
+                return
+            }
             VoiceAudioSessionLog.logSecondaryAudioHint(source: "voice-socket", began: true, action: "release_audio")
             releaseAudioForInterruption(yieldToExternalMedia: true)
         case .end:
@@ -1399,7 +1404,7 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
                     if self.microphoneOn {
                         try Self.configureMicrophoneAudioSession(audio, deactivateFirst: false)
                     } else {
-                        try audio.setCategory(.playback, mode: .default)
+                        try audio.setCategory(.playback, mode: .default, options: VoiceHandsFree.liveListensOverMusic() ? [.mixWithOthers] : [])
                         try audio.setActive(true)
                     }
                 }

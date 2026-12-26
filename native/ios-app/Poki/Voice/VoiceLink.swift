@@ -123,14 +123,21 @@ final class VoiceLink: NSObject, VoiceConnection, RTCPeerConnectionDelegate, RTC
     /// `mixWithOthers`: the session plays and records alongside other apps' audio (music goes on, and a
     /// start from the background is not refused for it): hands-free talk over music (VoiceHandsFree).
     @MainActor
-    static func activateAudioSession(configure: Bool, mixWithOthers: Bool = false) throws {
+    static func activateAudioSession(configure: Bool, mixWithOthers: Bool? = nil) throws {
+        // Not said: the live talk's own switch (VoiceHandsFree.liveListensOverMusic).
+        let mixWithOthers = mixWithOthers ?? VoiceHandsFree.liveListensOverMusic()
         let session = RTCAudioSession.sharedInstance()
         session.lockForConfiguration()
         defer { session.unlockForConfiguration() }
         if configure {
             _ = configureWebRTCAudioDefaults
+            // WebRTC's audio device sets the session again from this shared configuration when it starts:
+            // the options go there too, or it would take the mixing back off.
+            let wanted = RTCAudioSessionConfiguration.webRTC()
+            wanted.categoryOptions = mixWithOthers ? VoiceHandsFree.overMusicOptions : [.defaultToSpeaker, .allowBluetoothHFP]
+            RTCAudioSessionConfiguration.setWebRTC(wanted)
             do {
-                try session.setConfiguration(RTCAudioSessionConfiguration.webRTC())
+                try session.setConfiguration(wanted)
             } catch {
                 AppLog.shared.add("voice", "RTCAudioSession configuration fallback: \(error.localizedDescription)")
                 try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])

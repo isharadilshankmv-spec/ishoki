@@ -29,6 +29,21 @@ enum VoiceHandsFree {
         storage.defaults.set(on, forKey: overMusicKey)
     }
 
+    /// The live talk (Standard Voice: the realtime connection, its opening microphone, the Gemini socket)
+    /// follows the same switch (the owner, Dec 26 2026: "when I'm playing music, the microphone turns
+    /// off", "it should ignore the music and listen to me ... anything except a phone call"): its
+    /// session mixes with YouTube, Apple Music or a podcast, and other audio starting or playing neither
+    /// ends the talk nor keeps its microphone from coming back. A call, Siri or an alarm still takes it.
+    static func liveListensOverMusic() -> Bool { liveOverMusicUnderTest ?? listensOverMusic() }
+
+    /// Unit tests check the giving-way (the switch off) unless a test sets this to true.
+    nonisolated(unsafe) static var liveOverMusicUnderTest: Bool? = NSClassFromString("XCTestCase") != nil ? false : nil
+
+    /// The session's options for a live talk: mixable over music, or the earlier ones.
+    static var liveOptions: AVAudioSession.CategoryOptions {
+        liveListensOverMusic() ? overMusicOptions : [.defaultToSpeaker, .allowBluetoothHFP]
+    }
+
     static let fastVoiceSpeaksKey = "voice.fastVoiceSpeaks.enabled"
 
     /// Fast Voice says what came of each request (what it did, such as "Opened YouTube and tapped

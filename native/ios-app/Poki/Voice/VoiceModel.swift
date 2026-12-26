@@ -1209,8 +1209,8 @@ final class VoiceModel {
         guard hasActiveStandardVoiceAudio else { return }
         // Listen Over Music: music starting in another app is what the hands-free talk is for, not a
         // reason to end it (the dictation's own observer keeps listening too).
-        if Self.listensOn(over: event, dictationOverMusic: dictation?.overMusic) {
-            log.add("voice", "other audio began; the hands-free talk listens on over it")
+        if Self.listensOn(over: event, dictationOverMusic: dictation?.overMusic, liveOverMusic: VoiceHandsFree.liveListensOverMusic()) {
+            log.add("voice", "other audio began; the talk listens on over it")
             return
         }
         if hasRunningVoiceTask {
@@ -1229,8 +1229,9 @@ final class VoiceModel {
 
     /// Other audio beginning does not end a dictation talk that listens over music. An interruption
     /// (a call, Siri, an alarm) still does: iOS takes the microphone away for it.
-    nonisolated static func listensOn(over event: VoiceAudioSessionMonitor.ExternalAudioEvent, dictationOverMusic: Bool?) -> Bool {
-        event == .secondaryAudioSilencedBegan && dictationOverMusic == true
+    nonisolated static func listensOn(over event: VoiceAudioSessionMonitor.ExternalAudioEvent, dictationOverMusic: Bool?,
+                                      liveOverMusic: Bool = false) -> Bool {
+        event == .secondaryAudioSilencedBegan && (dictationOverMusic == true || liveOverMusic)
     }
 
     private func yieldAudioForExternalMedia(_ event: VoiceAudioSessionMonitor.ExternalAudioEvent) {

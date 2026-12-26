@@ -253,7 +253,8 @@ final class OpeningVoiceAudio: NSObject, RTCAudioDevice, OpeningAudioController,
         self.sleep = sleep
         self.isInputMuted = isInputMuted
         self.isInBackground = isInBackground
-        self.isExternalAudioActive = isExternalAudioActive
+        // Listening over music, other apps' audio is no reason to hold the microphone back.
+        self.isExternalAudioActive = { !VoiceHandsFree.liveListensOverMusic() && isExternalAudioActive() }
         self.queryAudioUnitRunState = queryAudioUnitRunState
         self.renderAudioUnitInput = renderAudioUnitInput
         self.onLifecycleHandled = onLifecycleHandled
@@ -533,6 +534,10 @@ final class OpeningVoiceAudio: NSObject, RTCAudioDevice, OpeningAudioController,
         let isStopped = lock.withLock { state.isStopped }
         guard !isStopped else { return }
         if began {
+            if VoiceHandsFree.liveListensOverMusic() {
+                VoiceAudioSessionLog.logSecondaryAudioHint(source: "opening-audio", began: true, action: "listen_on_over_music")
+                return
+            }
             VoiceAudioSessionLog.logSecondaryAudioHint(source: "opening-audio", began: true, action: "release_audio")
             releaseForExternalAudio()
         } else {
