@@ -766,6 +766,9 @@ final class InProcessPasscodeTests: XCTestCase {
     }
 
     func testHomeShortcutPreparesWithoutOpeningAutomation() async throws {
+        // Ishoki's home page is the Talk button (TalkHome.swift, the owner: "Minimal, one big Talk
+        // button"): it has no suggestion pills to tap.
+        try XCTSkipIf(TalkHome.on, "Ishoki's home page has no shortcut pills")
         try await exerciseChatEntry(.shortcut)
     }
 
