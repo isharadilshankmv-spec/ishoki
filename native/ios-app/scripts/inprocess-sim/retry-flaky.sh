@@ -3,12 +3,13 @@
 # refusals a freshly booted Duo simulator gives on CI, runs it once more (check.sh makes a new
 # simulator each time). Those refusals: the XCTest session does not open in time (session_timeout),
 # the just-launched fixture's accessibility server is not up (kAXErrorServerNotFound), the display
-# changes during the first picture, or the fixture is not in front yet. Any other failure, or the
-# same failure twice, fails the step.
+# changes during the first picture, or the fixture is not in front yet (at the first read, or at the
+# read after the session was closed and opened again). Any other failure, or the same failure twice,
+# fails the step.
 set -uo pipefail
 LOG="$(mktemp "${TMPDIR:-/tmp}/poki-check-log.XXXXXX")"
 trap 'rm -f "$LOG"' EXIT
-FLAKES="session_timeout|kAXErrorServerNotFound|display_changed_during_screenshot|front app: \\{'bundleId': 'local\\.poki\\.inprocess-check'"
+FLAKES="session_timeout|kAXErrorServerNotFound|display_changed_during_screenshot|front app( after reopening)?: \\{'bundleId': 'local\\.poki\\.inprocess-check'"
 status=0
 for attempt in 1 2; do
   "$@" 2>&1 | tee "$LOG"
