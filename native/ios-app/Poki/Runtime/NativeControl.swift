@@ -83,7 +83,7 @@ enum NativeControl {
             "\(url.lastPathComponent)=\(FileManager.default.fileExists(atPath: url.path) ? "yes" : "no")"
         }
         let pairing = NativeInput.pairingPath()
-        lines.append("\(pairing == nil ? "FAIL" : "ok  ") pairing file: \(files.joined(separator: " "))\(pairing == nil ? " | the phone has no pairing record of its own (a computer prepared it)" : "")")
+        lines.append("\(pairing == nil ? "FAIL" : "ok  ") pairing file: \(files.joined(separator: " "))\(pairing == nil ? " | no pairing file in Ishoki's container" : "")")
         let addresses = localAddresses().filter { $0.family == AF_INET && $0.interface != "lo0" }
         lines.append("info addresses: " + (addresses.isEmpty ? "none" : addresses.map { "\($0.interface) \($0.address)" }.joined(separator: ", ")))
         let bonjour = await RemotePairingBrowser.ports()
@@ -94,24 +94,47 @@ enum NativeControl {
         var hosts = ["10.7.0.1"]
         hosts += addresses.filter { $0.address.hasPrefix("100.") }.map(\.address)
         hosts += addresses.filter { $0.interface == "en0" }.map(\.address)
-        var reachable: (host: String, port: UInt16)?
+        // (address, remote pairing port) pairs worth trying: the pairing service answers there, or
+        // lockdown (62078) does, which a lockdown pairing record uses instead.
+        var candidates: [(host: String, port: UInt16)] = []
         for host in hosts {
+            var answered: UInt16?
             for port in ports {
                 let result = await probe(label: "native", host: host, port: port, timeout: 2)
                 lines.append("info \(host):\(port) \(result.outcome) (\(result.milliseconds) ms)")
-                if result.outcome == "connected", reachable == nil { reachable = (host, port) }
+                if result.outcome == "connected", answered == nil { answered = port }
             }
-            if reachable != nil { break }
+            let lockdown = await probe(label: "native", host: host, port: 62078, timeout: 2)
+            lines.append("info \(host):62078 (lockdown) \(lockdown.outcome) (\(lockdown.milliseconds) ms)")
+            if answered != nil || lockdown.outcome == "connected" { candidates.append((host, answered ?? RemotePairingPort.current)) }
         }
-        guard let reachable else {
-            lines.append("FAIL no address reaches this phone's remote pairing service: native control needs a loopback (Ishoki's Local Connection or a proxy app routing 10.7.0.1) or Tailscale reflecting the phone's own address")
+        guard !candidates.isEmpty else {
+            lines.append("FAIL no address reaches this phone's own pairing service or lockdown: native control needs a loopback (Ishoki's Local Connection or a proxy app routing 10.7.0.1) or Tailscale reflecting the phone's own address")
             return lines
         }
-        lines.append("ok   remote pairing service answers at \(reachable.host):\(reachable.port)")
         guard let pairing else { return lines }
-        NativeInput.address = reachable.host
-        RemotePairingPort.use(reachable.port)
-        let target: [String: Any] = ["device_address": reachable.host, "pairing_file": pairing, "host_name": "Poki"]
+        var target: [String: Any] = [:]
+        // The tunnel is opened on each candidate until one works (a fresh one each time).
+        for candidate in candidates {
+            let started = Date()
+            let request: [String: Any] = ["op": "probe", "device_address": candidate.host, "pairing_file": pairing, "host_name": "Poki"]
+            RemotePairingPort.use(candidate.port)
+            _ = try? await call(["op": "close", "pairing_file": pairing])
+            do {
+                let v = try await call(request)
+                let offers = ["hid", "indigo", "display_service", "app_service", "dvt", "screen_capture"]
+                    .map { "\($0)=\((v[$0] as? Bool) == true ? "yes" : "no")" }.joined(separator: " ")
+                lines.append("ok   tunnel through \(candidate.host) (\(Int(Date().timeIntervalSince(started) * 1000)) ms): \(offers) services=\(v["services"] ?? "?")")
+                target = ["device_address": candidate.host, "pairing_file": pairing, "host_name": "Poki"]
+                NativeInput.address = candidate.host
+                break
+            } catch let failure as Failure {
+                lines.append("FAIL tunnel through \(candidate.host) (\(Int(Date().timeIntervalSince(started) * 1000)) ms): [\(failure.code)] \(failure.message.prefix(300))")
+            } catch {
+                lines.append("FAIL tunnel through \(candidate.host): \(error.localizedDescription)")
+            }
+        }
+        guard !target.isEmpty else { return lines }
         func step(_ name: String, _ request: [String: Any], summary: ([String: Any]) -> String) async -> Bool {
             let started = Date()
             do {
@@ -126,11 +149,6 @@ enum NativeControl {
                 return false
             }
         }
-        let services = await step("probe", ["op": "probe"]) { v in
-            ["hid", "indigo", "display_service", "app_service", "dvt", "screen_capture"]
-                .map { "\($0)=\((v[$0] as? Bool) == true ? "yes" : "no")" }.joined(separator: " ") + " services=\(v["services"] ?? "?")"
-        }
-        guard services else { return lines }
         _ = await step("screenshot", ["op": "screenshot"]) { v in "\(v["bytes"] ?? 0) bytes" }
         _ = await step("home button", ["op": "button", "button": "home"]) { _ in "sent" }
         try? await Task.sleep(for: .milliseconds(800))
@@ -203,7 +221,8 @@ enum NativeInput {
 
     /// The pairing file the launcher opens its tunnel with, as AppModel.pairingPath finds it.
     static func pairingPath() -> String? {
-        guard !ComputerPreparation.enabled else { return nil }
+        // Also when a computer prepared the phone (AppModel.pairingPath says none then): the file Poki
+        // Setup left in the container opens the tunnel just the same.
         let storage = PokiStorage.live
         for url in [storage.phonePairingFileURL, storage.pairingFileURL] where FileManager.default.fileExists(atPath: url.path) {
             return url.path
