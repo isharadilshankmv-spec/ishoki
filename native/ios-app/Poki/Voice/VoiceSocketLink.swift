@@ -1141,6 +1141,8 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
             #else
             try input.setVoiceProcessingEnabled(true)
             #endif
+            // Over music, the other app's audio dips only a little and only while someone speaks.
+            if VoiceHandsFree.liveListensOverMusic() { VoiceHandsFree.configureVoiceProcessing(input) }
         } else {
             try audio.setCategory(.playback, mode: .default, options: VoiceHandsFree.liveListensOverMusic() ? [.mixWithOthers] : [])
             try audio.setActive(true)
@@ -1414,6 +1416,7 @@ final class VoiceSocketLink: NSObject, VoiceConnection, URLSessionTaskDelegate, 
                     #else
                     try self.engine.inputNode.setVoiceProcessingEnabled(true)
                     #endif
+                    if VoiceHandsFree.liveListensOverMusic() { VoiceHandsFree.configureVoiceProcessing(self.engine.inputNode) }
                 }
                 try self.runEngine()
             } catch {

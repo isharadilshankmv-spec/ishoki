@@ -401,6 +401,12 @@ final class OpeningVoiceAudio: NSObject, RTCAudioDevice, OpeningAudioController,
         try setProperty(kAudioUnitProperty_ShouldAllocateBuffer, scope: kAudioUnitScope_Output, element: 1, value: UInt32(0))
         try setProperty(kAUVoiceIOProperty_BypassVoiceProcessing, scope: kAudioUnitScope_Global, element: 0, value: UInt32(0))
         try setProperty(kAUVoiceIOProperty_MuteOutput, scope: kAudioUnitScope_Global, element: 0, value: UInt32(0))
+        // Listening over music (VoiceHandsFree): the other app's audio dips only a little, and only while
+        // someone speaks, as dictation's does, instead of staying low for the whole talk. Not fatal when refused.
+        if VoiceHandsFree.liveListensOverMusic() {
+            try setProperty(kAUVoiceIOProperty_OtherAudioDuckingConfiguration, scope: kAudioUnitScope_Global, element: 0,
+                            value: AUVoiceIOOtherAudioDuckingConfiguration(mEnableAdvancedDucking: true, mDuckingLevel: .min))
+        }
         try setProperty(kAudioUnitProperty_StreamFormat, scope: kAudioUnitScope_Output, element: 1, value: Self.pcm16StreamDescription, step: "inputStreamFormat")
         try setProperty(kAudioUnitProperty_StreamFormat, scope: kAudioUnitScope_Input, element: 0, value: Self.pcm16StreamDescription, step: "outputStreamFormat")
         try setProperty(kAudioUnitProperty_MaximumFramesPerSlice, scope: kAudioUnitScope_Global, element: 0, value: Self.maxFramesPerSlice)
